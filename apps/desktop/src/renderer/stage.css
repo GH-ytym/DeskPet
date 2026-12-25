@@ -13,6 +13,31 @@
 .portion.small {
   clip-path: polygon(var(--cut), 0% 100%);
 }
+:root[data-props='fallback'] :is(#nest, .box, .portion, .yam, .yarn),
+:root[data-props='fallback'] #ball::before {
+  background-image: var(--vector-props);
+}
+:root[data-props='fallback'] #reveal .collect::after {
+  content: '红薯';
+}
+:root[data-props='fallback'] #reveal:has(.star) .collect::after {
+  content: '好运';
+}
+:root[data-props='fallback'] #crumb.plate::after {
+  content: '小的留下\A' attr(data-cue);
+  position: absolute;
+  bottom: 65%;
+  left: 36%;
+  translate: -50%;
+  font-size: 12px;
+  white-space: pre;
+  text-align: center;
+  color: #724124;
+  background: #fff6df;
+  border: 1px solid #efbe8d;
+  padding: 2px 6px;
+  border-radius: 12px;
+}
 #stage #cargo,
 #stage #crumb,
 #stage #reveal,

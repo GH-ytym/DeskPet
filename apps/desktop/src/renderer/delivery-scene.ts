@@ -130,6 +130,10 @@ export function present(scene: Scene) {
     const k = split.settle
     pos(crumb, (center + split.smallX) * (1 - k) + restX * k, split.smallY * (1 - k) + 6 * k)
     crumb.classList.toggle('plate', k > 0.85)
+    if (document.documentElement.dataset.props === 'fallback') {
+      const cue = preview ? '本机试吃' : side ? '← 大的送出' : '大的送出 →'
+      if (crumb.dataset.cue !== cue) crumb.dataset.cue = cue
+    }
     if (age < outgoing.arrives) {
       showCargo = true
       if (!leaving) {

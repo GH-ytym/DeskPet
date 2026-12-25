@@ -38,7 +38,7 @@ export function panelContent(tab: number, state: PanelState) {
       suggestion +
       `<div class="diary-head"><h2>${m ? '编辑这件事' : '有什么想记住的事？'}</h2><small class="local-tag">${icon('lock')}仅存本机</small></div><div class="notepaper">
       <textarea maxlength="200" aria-label="提醒内容" id="memory" placeholder="小雨下周三面试，前一天晚上八点提醒我">${esc(m?.text || '')}</textarea>
-      <div class="extract">${btn('parse', icon('clock') + '本机提取时间')}${ai ? btn('model', icon('spark') + '提取选中文字') : ''}<small>${ai ? '先选中，再授权' : '不会自动发送'}</small></div></div>
+      <div class="extract">${btn('parse', icon('clock') + '<span id="time-hint">本机提取时间</span>')}${ai ? btn('model', icon('spark') + '提取选中文字') : ''}<small>${ai ? '先选中，再授权' : '不会自动发送'}</small></div></div>
       <small id="candidate" role="status"></small>
       <div class="quick-times" role="group" aria-label="快捷选择时间">${quickTimes.map((label, i) => btn('quick:' + i, label, 'time-chip')).join('')}</div>
       <label class="due-line">提醒时间 <input id="due" type="datetime-local" value="${m ? localDate(new Date(m.due)) : ''}"></label>

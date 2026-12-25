@@ -519,6 +519,14 @@ nav button.selected:after {
   font-size: 12px;
   padding: 4px 9px;
 }
+.extract button[data-suggested] {
+  border-color: #b8d6bf;
+  background: #e1f0e1;
+  font-variant-numeric: tabular-nums;
+}
+.extract button[data-suggested]:hover {
+  background: #cee7d3;
+}
 .extract button:hover {
   background: #edeada;
 }

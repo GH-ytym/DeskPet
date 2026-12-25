@@ -289,7 +289,24 @@ async function preview(browser, width, height, hour, tone) {
       await button('tab:1').click()
       await sample('suggestion', '[data-do="gift:due"]')
       await button('skip:due').click()
+      await page.fill('#memory', '小雨下周三面试，提前两天晚上八点二十分提醒我')
+      if (
+        (await page.inputValue('#due')) !== '' ||
+        !/20:20/.test(await page.textContent('#time-hint'))
+      )
+        throw Error('local time preview')
+      await sample('hint', '[data-do="parse"]')
+      await button('parse').click()
+      await page.check('#partner-care')
+      if (
+        !/20:20/.test(await page.inputValue('#due')) ||
+        (await page.inputValue('#event')) !== '2026-06-10'
+      )
+        throw Error('wrong lead time')
+      await sample('schedule', '[data-do="save"]')
       await page.fill('#memory', '明天下午一起去公园散步')
+      if ((await page.inputValue('#due')) || (await page.inputValue('#event')))
+        throw Error('stale inferred time')
       await button('quick:1').click()
       await page.check('#partner-care')
       await sample('care', '[data-do="save"]')

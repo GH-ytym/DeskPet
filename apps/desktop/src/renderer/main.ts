@@ -20,7 +20,7 @@ import type {
 } from '../../../../packages/protocol/messages'
 import { stageControls, practice, receive, clearGift } from './stage'
 import { icon, pet, potato } from './art'
-import { propose, readForm, restoreForm, updateForm } from './care-form'
+import { formChanged, propose, readForm, refreshTimeHint, restoreForm } from './care-form'
 import {
   actionable,
   canSuggest,
@@ -146,6 +146,7 @@ function captureDraft() {
 }
 function setDue(date: string) {
   input('due').value = date
+  formChanged('due')
   captureDraft()
 }
 
@@ -856,9 +857,7 @@ async function start() {
       joinDraft = value
     }
     if (tab === 1) {
-      const id = (e.target as Element).id
-      if (id === 'memory') el('candidate').textContent = ''
-      updateForm()
+      formChanged(field.id)
       captureDraft()
     }
   }
@@ -921,8 +920,12 @@ async function start() {
     (a) => api.submit(command(a)),
     tip,
   )
+  let lastMinute = Math.floor(Date.now() / 60000)
   setInterval(() => {
     countdown()
+    const minute = Math.floor(Date.now() / 60000)
+    if (minute !== lastMinute && tab === 1 && !panel.hidden) refreshTimeHint()
+    lastMinute = minute
     if (
       tab === 0 &&
       !panel.hidden &&

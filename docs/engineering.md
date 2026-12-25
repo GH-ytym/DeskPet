@@ -19,6 +19,9 @@
 | apps/desktop/src/renderer/connection-panel.ts | 邀请、申请、校验词与连接诊断视图 |
 | apps/desktop/src/renderer/diary-summary.ts、postcard.ts、postcard-preview.ts | 本地日历窗口和时段、纯统计绘图、预览与保存生命周期 |
 | apps/server/src/instance-lock.ts | 同数据目录的独占运行保护，先于世界数据库的读写 |
+| scripts/capture-demo.mjs、render-demo.mjs | 隔离双开、只采集桌宠舞台；按时间戳制作本机演示视频 |
+| tests/portable.smoke.mjs | Windows 体验包校验、解压和 Trial 进程树生命周期 |
+| tests/reminder-language.test.mjs | 中文时刻、跨年、提前提醒和纠错表达 |
 | scripts/design-board.mjs、tests/layout.preview.mjs | SVG 设计板导出和 Edge 窗口回归 |
 | tests/diary-summary.test.mjs、pairing-words.test.mjs、server-instance.test.mjs | 跨年日历窗口、配对隐私和进程互斥 |
 | apps/desktop/src/renderer/care-form.ts | 单条草稿和选区预览、模型请求、本机核对和候选过时检测 |
@@ -33,7 +36,7 @@
 | scripts/build.mjs、launch.mjs、package-win.mjs | 编译、进程编排、Windows 目录包 |
 | scripts/launch-options.mjs、archive-win.mjs、archive-win.ps1 | 启动档案隔离、私网地址解析、根据清单压缩与回读 |
 | deploy/ | 受控网络反向代理和单实例服务部署示例 |
-| tests/care.test.mjs、care-live.mjs | 本机策略和可控 HTTP 响应；可选真实模型测试单独运行 |
+| tests/care.test.mjs、care-live.mjs、care-local.smoke.mjs | 本机策略和可控 HTTP 响应；可选真实模型测试单独运行 |
 | tests/stage.test.mjs、stage.preview.mjs、model.test.mjs | 舞台纯函数、Edge 无头场景、模型骨骼预算 |
 | tests/network-recovery.test.mjs、network-clock.cjs | 两向延迟、丢回执、断线重连、仅测试子进程的长时限模拟 |
 | tests/window.smoke.mjs、care-form.smoke.mjs、desktop-state.test.mjs | 窗口与透明命中、模型授权回退、时钟与收件边界 |
@@ -56,6 +59,7 @@
 
 - 桌面主进程将档案与随机令牌加密，写临时文件再替换，退出时等待已排队写入。开发档案与免安装体验包分离；手动指定服务的桌面进程按地址隔离，启动器则预先选择独立档案。切换地址不要拷贝令牌。默认数据路径与旧版本差异见 [Windows 指南](windows-guide.md)。
 - 设备先持久化收件，再告诉服务端已接管；投影一次只送一件，客户端未接管会重试。首件可自动揭晓，其余从手记打开。收件保留期 7 天；片段最多保留最近 160 条，不是永久账本。导出为用户选择位置的明文，仅含当前关系的收发时刻和模板描述。解绑时删除共享历史，停用旧配对私人备忘，不复用原建议。
+- parseSchedule 同时计算提醒时间与事件日。渲染端一边输入一边本机预览，按分钟刷新。只有明确应用才写入草稿，data-inferred 标识区分程序填入与手选值，切页保留来源。模型调用提交时冻结同一时间基准，用原文、授权选区和返回片段复算比对；请求期间编辑、换页或重试时旧结果不覆盖新表单。
 - 保存的备忘文本是用户确认时文本框中的内容。模板不含原文。健康关键词过滤只是额外防护，无法识别所有敏感表达。对外模型默认关闭；可选模型只能摘录五个字段，日期由本机推算，候选不完整请手工纠正。无需模型也可以使用全部互动和关怀流程。
 - 个人提醒不受主动建议次数限制。配对关怀需勾选对象；前置祝福只能在事件日之前。每天最多一次主动建议，静默时间为 22:00 到次日 08:00；手动稍后在半小时后重新检查，专注/隐藏不展开。改期会换新 ID，旧建议不再生效。
 

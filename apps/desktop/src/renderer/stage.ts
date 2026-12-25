@@ -30,6 +30,44 @@ const stage = el('stage'),
   bed = el('nest'),
   reveal = el('reveal')
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+
+// A failed CSS background has no error callback. Probe the same cached sheet
+// without waiting for it to start the world, and keep the exact 3x3 layout so
+// that both pieces, the moving lid and all existing hit regions still match.
+const props = new Image()
+props.src = 'atlas/props.png'
+props.decode().catch(() => {
+  const sheet = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240"
+      stroke="#8b422b" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <ellipse fill="#cb6f36" cx="40" cy="43" rx="36" ry="20"/>
+    <ellipse fill="#ffda96" cx="40" cy="37" rx="36" ry="16"/>
+    <ellipse fill="#f3a960" cx="40" cy="38" rx="28" ry="10"/>
+    <path d="M15 48l-3 5m14-2-4 6m16-4-4 7m16-8-4 7m16-10-4 7" stroke="#f6a65d"/>
+    <g transform="translate(80)">
+      <circle cx="40" cy="40" r="29" fill="#f16839"/>
+      <path d="M15 26q38 25 42-9M12 41q29 21 56-3M17 55q24 15 46 1M22 18q26 16 12 49" fill="none" stroke="#bf422a" stroke-width="4"/>
+      <path d="M13 34Q51 62 61 21" fill="none" stroke="#ffdb91" stroke-width="6"/>
+    </g>
+    <g transform="translate(160)">
+      <path fill="#e8923b" d="M8 35v22q31 16 64-2V30Z"/>
+      <path fill="#ffd078" d="M7 43q25 14 66-4V25Q46 11 7 27Z"/>
+      <path fill="#e85839" d="M35 22v41h9V22C59-1 78 23 41 27C11-7 7 31 35 22Z"/>
+      <path d="M7 27q29 12 66-2" fill="none"/>
+    </g>
+    <defs><g id="food">
+      <path fill="#ab4837" d="M16 58Q13 37 44 19Q67 7 66 35C64 54 38 65 22 66Q17 66 16 58Z"/>
+      <path fill="#ffbc34" d="M18 52Q13 45 24 35Q23 29 34 28Q35 20 43 20Q53 10 61 17Q71 24 59 31Q61 39 50 40Q46 48 36 46Q28 58 18 52Z"/>
+      <path d="M22 44l5-5m5-6 5-2m8-5 5-4m-8 16 4-2" stroke="#fff2aa" stroke-width="3"/>
+    </g></defs>
+    <use href="#food" x="160" y="80"/><use href="#food" x="80" y="80"/><use href="#food" y="80"/>
+  </svg>`
+  const root = document.documentElement
+  root.style.setProperty(
+    '--vector-props',
+    'url("data:image/svg+xml,' + encodeURIComponent(sheet) + '")',
+  )
+  root.dataset.props = 'fallback'
+})
 actor.innerHTML = pet
 actor.dataset.render = 'atlas'
 let pose: Awaited<ReturnType<typeof companion>> | undefined

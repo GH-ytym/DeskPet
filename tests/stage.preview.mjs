@@ -16,11 +16,13 @@ await build({
   stdin: {
     contents: `
     import { stageControls, practice, receive, clearGift } from './apps/desktop/src/renderer/stage'
+    import { potato } from './apps/desktop/src/renderer/art'
     import { fresh, perform, advance } from './packages/world/simulation'
     const world = fresh()
     const state = { now:10000, view:{ room:'r', side:0, world }, focus:false, connected:true, paired:true, visible:true, waiting:false }
     let gift
     window.desk = { hit(){} }
+    document.getElementById('share').innerHTML = potato() + '大的给对方'
     window.scene = {
       state, clearGift, practice,
       resetBall() {
@@ -28,8 +30,9 @@ await build({
         state.paired = true
         state.view = {room:'r',side:0,world}
       },
-      send() {
-        gift = perform(world, 0, {kind:'send', template:'luck'}, 10000, 'out')
+      send(template='luck',cut=0) {
+        world.rev = cut
+        gift = perform(world, 0, {kind:'send', template}, 10000, 'out')
       },
       arrive(boxed) {
         state.now = 12500
@@ -54,8 +57,38 @@ try {
   await page.clock.install()
   await page.goto(pathToFileURL(dir + '/index.html').href)
   await page.locator('#pet[data-render="rig"] canvas').waitFor({ timeout: 7000 })
+  assert.equal(await page.locator('html[data-props="fallback"]').count(), 0)
   const shot = async (name) => page.screenshot({ path: dir + '/' + name + '.png' })
+  // Recompose the two live CSS masks in the original 80 DIP sprite frame.
+  // Half a pixel of shared boundary is fine, but there must be no pinholes.
+  const checkCuts = async () => {
+    const coverage = await page.evaluate(() => {
+      const ctx = document.createElement('canvas').getContext('2d')
+      const shapes = ['#cargo .portion', '#crumb .portion'].map((selector) => {
+        const node = document.querySelector(selector)
+        const path = new Path2D()
+        const polygon = getComputedStyle(node).clipPath
+        const points = [...polygon.matchAll(/([\d.]+)% ([\d.]+)%/g)]
+        for (const [, x, y] of points) path.lineTo(Number(x) * 0.8, Number(y) * 0.8)
+        path.closePath()
+        return path
+      })
+      let gaps = 0,
+        shared = 0
+      for (let x = 0.5; x < 80; x++)
+        for (let y = 0.5; y < 80; y++) {
+          const count = shapes.filter((p) => ctx.isPointInPath(p, x, y)).length
+          if (count === 0) gaps++
+          if (count === 2) shared++
+        }
+      return { gaps, shared }
+    })
+    assert.equal(coverage.gaps, 0)
+    assert.ok(coverage.shared <= 80)
+  }
   await page.evaluate(() => window.scene.send())
+  await page.locator('#cargo .portion').waitFor()
+  await checkCuts()
   for (const t of [90, 430, 760, 940, 1240, 1700]) {
     await page.evaluate((t) => (window.scene.state.now = 10000 + t), t)
     await page.waitForTimeout(90)
@@ -127,6 +160,60 @@ try {
     const world = await page.evaluate(() => window.scene.state.view.world)
     assert.equal(world.trip?.kind, 'chase')
     assert.ok(Math.abs((world.ball.y * width) / 3 - 44) < 1)
+  }
+  // Block the real atlas request, not the error handler. Keep all the actual
+  // renderer resources and event handlers, including the original CSP.
+  let blocked = 0
+  await page.setViewportSize({ width: 560, height: 240 })
+  await page.route('**/atlas/props.png', (route) => {
+    blocked++
+    return route.abort('failed')
+  })
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto(pathToFileURL(dir + '/index.html').href)
+  assert.ok(blocked > 0)
+  await page.locator('html[data-props="fallback"]').waitFor({ state: 'attached', timeout: 3000 })
+  await page.locator('#pet[data-render="rig"] canvas').waitFor({ timeout: 7000 })
+  const vectorVisible = async (selector, pseudo = null) => {
+    const n = page.locator(selector)
+    await n.waitFor({ timeout: 3000 })
+    const url = await n.evaluate(
+      (el, pseudo) => getComputedStyle(el, pseudo).backgroundImage,
+      pseudo,
+    )
+    assert.match(url, /^url\("data:image\/svg\+xml,/)
+  }
+  await vectorVisible('#ball', '::before')
+  await vectorVisible('#nest')
+  await vectorVisible('#share .yam')
+  await shot('fallback-ready')
+  await page.locator('#ball').click()
+  assert.equal(await page.evaluate(() => window.scene.state.view.world.trip?.kind), 'chase')
+  for (const reduced of [false, true]) {
+    await page.emulateMedia({ reducedMotion: reduced ? 'reduce' : 'no-preference' })
+    const name = reduced ? 'fallback-reduced-' : 'fallback-'
+    await page.evaluate((low) => {
+      window.scene.resetBall()
+      window.scene.send(low ? 'sweet' : 'luck', 1)
+      window.scene.state.now = 10430
+    }, reduced)
+    await vectorVisible('#cargo .portion')
+    await vectorVisible('#crumb .portion.small')
+    await checkCuts()
+    await shot(name + 'split')
+    await page.evaluate(() => {
+      window.scene.arrive(false)
+      window.scene.state.focus = true
+    })
+    await vectorVisible('#parcel .lid')
+    assert.equal(await page.locator('#reveal').isVisible(), false)
+    await shot(name + 'focus')
+    await page.evaluate(() => (window.scene.state.focus = false))
+    await vectorVisible('#reveal .portion')
+    if (!reduced) await page.waitForTimeout(1250)
+    await shot(name + 'plate')
+    await page.getByRole('button', { name: reduced ? '收下大的那半红薯' : '收下星结好运' }).click()
+    await page.locator('#reveal').waitFor({ state: 'hidden' })
   }
   assert.deepEqual(errors, [])
   console.log(dir)
