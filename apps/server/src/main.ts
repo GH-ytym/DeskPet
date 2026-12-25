@@ -4,6 +4,7 @@ import { mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { WebSocket, WebSocketServer } from 'ws'
 import { Store, type Room } from './storage'
+import { expiresAt, publicMoment, Wishes } from './moments'
 import {
   advance,
   CommandRejected,
@@ -17,6 +18,7 @@ import type { Command, ServerMessage } from '../../../packages/protocol/messages
 const dir = resolve(process.env.DATA_DIR || '.data')
 mkdirSync(dir, { recursive: true })
 const store = new Store(resolve(dir, 'world.sqlite'))
+const wishes = new Wishes()
 const server = createServer((req, res) => {
   res.statusCode = req.url === '/health' ? 200 : 404
   res.end(res.statusCode === 200 ? 'within-reach/1' : '')
@@ -85,6 +87,8 @@ function sync(c: Client, r: Room | null) {
       partner: r.names[1 - i],
       mood: m.until > now ? m.value : '',
       inbox: gift ? [gift] : [],
+      wishEnabled: true,
+      moment: publicMoment(r.moment, now),
     },
   })
 }
@@ -161,6 +165,7 @@ const wakeAt = new Map<string, number>()
 function schedule(r: Room) {
   const w = r.world
   let next = Math.min(w.trip?.end ?? Infinity, restAt(w.ball) || Infinity)
+  if (r.moment) next = Math.min(next, expiresAt(r.moment))
   if (!w.trip && !w.ball.at && w.returnAt) next = Math.min(next, w.returnAt)
   for (const m of r.moods) if (m.value) next = Math.min(next, m.until)
   for (const g of w.shares) next = Math.min(next, g.at + week)
@@ -172,8 +177,12 @@ function schedule(r: Room) {
   if (Number.isFinite(next)) wakeAt.set(r.id, next)
   else wakeAt.delete(r.id)
 }
-function settle(r: Room, t: number) {
-  let dirty = advance(r.world, t)
+function settle(r: Room, t: number, changed = false) {
+  let dirty = advance(r.world, t) || changed
+  if (r.moment && expiresAt(r.moment) <= t) {
+    delete r.moment
+    dirty = true
+  }
   for (const m of r.moods)
     if (m.value && m.until <= t) {
       m.value = ''
@@ -198,10 +207,26 @@ function command(c: Client, a: Command, ip: string) {
     now = Date.now()
   if (a.kind === 'leave') {
     store.drop(r.id)
+    wishes.forget(r.id)
     wakeAt.delete(r.id)
     for (const k of r.keys) {
       const peer = clients.get(k)
       if (peer) sync(peer, null)
+    }
+    return
+  }
+  // A private touch must not write a receipt, refresh another socket, or
+  // advance public state. Only a completed match goes through room storage.
+  if (a.kind === 'wish') {
+    check(!store.hasReceipt(r.id, c.key, a.id), '请刷新后重试')
+    const matched = wishes.touch(r, actor, a.id, now, (moment) => {
+      r.moment = moment
+      // Save the result and any due transitions in one SQLite statement.
+      settle(r, now, true)
+    })
+    if (matched) {
+      broadcast(r)
+      schedule(r)
     }
     return
   }
@@ -216,6 +241,7 @@ function command(c: Client, a: Command, ip: string) {
     schedule(r)
     return
   }
+  check(!wishes.seen(r, actor, a.id, now), '请刷新后重试')
   const digest = hash(
     JSON.stringify(Object.entries(a).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))),
   )
@@ -342,6 +368,7 @@ setInterval(() => {
   }
 }, 120)
 setInterval(() => {
+  wishes.sweep(Date.now())
   for (const c of clients.values()) {
     if (!c.alive) {
       c.ws.terminate()

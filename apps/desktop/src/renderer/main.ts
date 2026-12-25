@@ -1,3 +1,5 @@
+import { expireMoments, recordMoment } from './moments'
+import { clearMoment, playMoment } from './moment-scene'
 import { pruneInbox, takePlate } from './inbox'
 import { WorldClock } from './world-clock'
 import { btn, esc, panelContent } from './panels'
@@ -69,6 +71,63 @@ function latencyLabel() {
       ? '本机到服务端 ' + latency + ' ms · 峰值 ' + maxLatency + ' ms · ' + samples + ' 次'
       : '正在测量本机到服务端的往返时间'
 }
+let lastWish = -Infinity
+let momentUntil = 0
+function resetMoment() {
+  clearMoment()
+  momentUntil = 0
+  el('wish').classList.remove('holding')
+}
+function wish() {
+  if (
+    !connected ||
+    !view?.wishEnabled ||
+    view.room !== local.room ||
+    !visible ||
+    performance.now() - lastWish < 1200
+  )
+    return
+  lastWish = performance.now()
+  // One local pulse, regardless of what the other person did. Never retry a private gesture.
+  el('wish').classList.add('holding')
+  window.setTimeout(() => el('wish').classList.remove('holding'), 1050)
+  api.submit(command({ kind: 'wish' }))
+  if (tab === 0) close()
+}
+function showMoment(side: 0 | 1, elapsed = 0, mode: 'live' | 'preview' | 'replay' = 'live') {
+  if (
+    local.focus ||
+    !visible ||
+    inboxBusy ||
+    view?.world.trip ||
+    view?.world.ball.at ||
+    performance.now() < deadline ||
+    !toast.hidden ||
+    elapsed > 1800
+  )
+    return false
+  momentUntil = performance.now() + 5500 - elapsed
+  playMoment(side, elapsed, mode)
+  return true
+}
+async function noticeMoment(snapshot: View) {
+  const prior = local.moments,
+    priorId = local.lastMomentId
+  if (!recordMoment(local, snapshot, clock.read())) return
+  try {
+    await save()
+  } catch {
+    if (local.room === snapshot.room) {
+      local.moments = prior
+      local.lastMomentId = priorId
+    }
+    return
+  }
+  if (view?.room !== snapshot.room || local.lastMomentId !== snapshot.moment?.id) return
+  if (tab === 2 && !local.focus && visible) render()
+  if (!local.received?.length)
+    showMoment(snapshot.side, Math.max(0, clock.read() - snapshot.moment!.at))
+}
 let inboxBusy = false,
   week = false,
   expires = 0,
@@ -120,6 +179,7 @@ function controls() {
       : '服务已连接'
     : '正在重连'
   el('network').className = connected ? '' : 'off'
+  el('wish').hidden = !view?.wishEnabled
   input('share').disabled = Boolean(local.pending)
   el('remember').toggleAttribute('data-warm', !local.focus && !!local.received?.length)
   el('share').innerHTML =
@@ -174,6 +234,7 @@ function render() {
     editing,
     week,
     reminderId,
+    serverNow: clock.read(),
     records,
     escSide,
   })
@@ -205,6 +266,7 @@ async function share(luck = false, source?: Memory) {
   if (local.pending) return tip('正在等待上一次发送结果')
   if (!view) {
     if (!connected || local.room) return tip('暂时离线，未发送')
+    resetMoment()
     practice()
     tip('本机试吃 · 配对后才能送给对方')
     close()
@@ -233,6 +295,7 @@ async function focus() {
   local.focus = !local.focus
   local.focusUntil = undefined
   if (local.focus) {
+    resetMoment()
     toast.hidden = true
     close()
   }
@@ -248,6 +311,28 @@ async function action(key: string) {
   const m = records().find((x) => x.id === arg)
   if (m && local.pending && local.source === m.id) return tip('正在确认这份心意，请稍后修改')
   switch (op) {
+    case 'wish':
+      return wish()
+    case 'preview-moment':
+      if (local.room || view) return
+      if (local.focus) return tip('结束专注后可以预览星轨')
+      toast.hidden = true
+      clearGift()
+      if (showMoment(0, 0, 'preview')) close()
+      return
+    case 'replay':
+      if (!local.room || !local.moments?.some((x) => x.at === Number(arg))) return
+      if (local.focus) return tip('结束专注后可以回看星轨')
+      if (view?.world.trip || view?.world.ball.at || inboxBusy) return tip('等线团停稳再看星轨')
+      toast.hidden = true
+      deadline = 0
+      if (showMoment(view?.side ?? 0, 0, 'replay')) close()
+      return
+    case 'clear-moments':
+      local.moments = []
+      resetMoment()
+      await save()
+      return render()
     case 'reset-ping':
       maxLatency = samples = 0
       return latencyLabel()
@@ -287,6 +372,7 @@ async function action(key: string) {
     case 'quit':
       return api.quit()
     case 'preview':
+      resetMoment()
       practice()
       close()
       return tip('这是本机预览，未发给任何人')
@@ -448,6 +534,7 @@ async function deliver(manual = false) {
       await save()
       return
     }
+    resetMoment()
     receive(g)
     tip(view.partner + ' 把大的一半留给了你' + (g.template === 'luck' ? ' ★' : ''))
     deadline = performance.now() + 9000
@@ -472,6 +559,7 @@ async function onMessage(msg: ServerMessage, receivedAt: number) {
   if (msg.type === 'offline') {
     if (!connected) return
     connected = false
+    resetMoment()
     view = null
     code = request = notice = ''
     replaying = false
@@ -489,6 +577,10 @@ async function onMessage(msg: ServerMessage, receivedAt: number) {
     if (old !== next) {
       code = request = notice = ''
       clearGift()
+      resetMoment()
+      lastWish = -Infinity
+      local.moments = []
+      local.lastMomentId = undefined
       local.received = []
       local.inboxPaused = false
       local.source = undefined
@@ -555,7 +647,9 @@ async function onMessage(msg: ServerMessage, receivedAt: number) {
         controls()
         if (tab === 2) render()
       }
+      if (view.world.trip || view.world.ball.at) resetMoment()
       await deliver()
+      if (view?.moment) await noticeMoment(view)
     }
     if (first || tab === 0 || (tab === 3 && !!view)) render()
     return
@@ -604,6 +698,8 @@ async function start() {
   el('collapse').innerHTML = icon('down')
   el('house').innerHTML = icon('home')
   el('remember').innerHTML = icon('book')
+  el('wish').innerHTML = icon('heart')
+  el('wish').onclick = wish
   el('reveal').addEventListener('click', () => {
     if (inboxBusy || !local.plate) return
     local.plate = undefined
@@ -658,6 +754,7 @@ async function start() {
   api.visible((v) => {
     visible = v
     if (!visible) {
+      resetMoment()
       close()
       toast.hidden = true
     }
@@ -698,12 +795,16 @@ async function start() {
 }
 async function tick() {
   await prune()
+  if (expireMoments(local, clock.read())) {
+    await save()
+    if (tab === 2) render()
+  }
   if (local.focus && local.focusUntil && Date.now() >= local.focusUntil) await focus()
   if (local.focus || !visible) return
   if (local.received?.length && connected && view) await deliver()
   if (
     inboxBusy ||
-    performance.now() < deadline ||
+    performance.now() < Math.max(deadline, momentUntil) ||
     (!toast.hidden && toast.classList.contains('due'))
   )
     return

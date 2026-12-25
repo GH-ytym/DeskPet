@@ -3,6 +3,7 @@ export type Mood = 'work' | 'rest' | 'away' | 'quiet' | ''
 export type Template = 'sweet' | 'luck'
 export type Action =
   | { kind: 'invite' }
+  | { kind: 'wish' }
   | { kind: 'join'; code: string }
   | { kind: 'approve'; request: string }
   | { kind: 'cancel' }
@@ -15,7 +16,10 @@ export type Action =
   | { kind: 'send'; template: Template }
   | { kind: 'collect'; giftId: string }
 export type Command = Action & { id: string; room: string; revision: number }
+export type Moment = { id: string; at: number }
 export type View = {
+  wishEnabled?: boolean
+  moment?: Moment
   room: string
   side: Side
   partner: string
@@ -51,6 +55,8 @@ export type LocalState = {
   events: { at: number; text: string; room: string }[]
   seen: string[]
   lastSuggestion?: string
+  moments?: Moment[]
+  lastMomentId?: string
   focusUntil?: number
   inboxPaused?: boolean
   pending?: Command

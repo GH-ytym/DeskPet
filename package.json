@@ -1,6 +1,6 @@
 {
   "name": "within-reach",
-  "version": "0.2.0-rc.2",
+  "version": "0.3.0-preview.1",
   "private": true,
   "description": "咫尺 · 双人共享桌宠",
   "type": "module",
@@ -19,7 +19,7 @@
     "package:win": "npm run build && node scripts/package-win.mjs",
     "archive:win": "node scripts/archive-win.mjs",
     "test:wss": "npm run build && node tests/wss.loopback.mjs",
-    "test:stage": "node tests/stage.preview.mjs",
+    "test:stage": "node tests/stage.preview.mjs && node tests/moment-scene.preview.mjs",
     "test:care-live": "node tests/care-live.mjs",
     "test:desktop": "npm run build && node tests/desktop.smoke.mjs && node tests/window.smoke.mjs && node tests/care-form.smoke.mjs"
   },

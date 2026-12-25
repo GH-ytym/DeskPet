@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import { CommandRejected, type Gift, type World } from '../../../packages/world/simulation'
 import type { Mood } from '../../../packages/protocol/messages'
+import type { StoredMoment } from './moments'
 export interface Room {
   id: string
   keys: string[]
@@ -8,6 +9,7 @@ export interface Room {
   world: World
   moods: { value: Mood; until: number }[]
   inbox: Gift[]
+  moment?: StoredMoment
 }
 export class Store {
   db: DatabaseSync
@@ -54,6 +56,13 @@ export class Store {
       this.db.prepare('DELETE FROM rooms WHERE id=?').run(id)
       this.db.prepare('DELETE FROM receipts WHERE room=?').run(id)
     })
+  }
+  hasReceipt(room: string, key: string, command: string) {
+    return Boolean(
+      this.db
+        .prepare('SELECT 1 FROM receipts WHERE room=? AND actor=? AND command=?')
+        .get(room, key, command),
+    )
   }
   private transaction<T>(fn: () => T) {
     this.db.exec('BEGIN IMMEDIATE')

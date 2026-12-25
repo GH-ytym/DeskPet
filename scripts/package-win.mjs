@@ -50,6 +50,7 @@ function populate(base, runtime) {
     'index.html',
     'style.css',
     'stage.css',
+    'moment-scene.css',
     'main.cjs',
     'preload.cjs',
     'renderer.js',

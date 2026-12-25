@@ -684,3 +684,137 @@ summary {
     padding: 4px;
   }
 }
+
+/* Two clocks, one spark. Keep this entry lighter than the primary split action. */
+#toolbar #wish,
+.wish-pill {
+  position: relative;
+  color: #a14c45;
+  background: #fce7dd;
+}
+#toolbar #wish {
+  width: 35px;
+  padding: 0;
+}
+#wish svg,
+.wish-pill svg {
+  fill: #f59b87;
+}
+#toolbar #wish:hover,
+.wish-pill:hover {
+  background: #ffdbcd;
+}
+#wish.holding::after {
+  content: '♥';
+  position: absolute;
+  color: #cc675e;
+  top: 0;
+  pointer-events: none;
+  font-size: 24px;
+  text-shadow: 0 1px 2px #fff;
+  animation: carry-wish 1s both ease-out;
+}
+@keyframes carry-wish {
+  0% {
+    opacity: 0.7;
+    transform: translateY(0) scale(0.45);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(-22px) scale(1.15) rotate(-9deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-47px) scale(0.72) rotate(8deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #wish.holding::after {
+    display: none;
+  }
+  #toolbar #wish.holding {
+    background: #f3a996;
+  }
+}
+.paired-home .hero {
+  height: 119px;
+  padding: 12px 18px;
+}
+.paired-home .hero .animal {
+  width: 122px;
+}
+.paired-home .hero h1 {
+  font-size: 22px;
+  margin: 5px 0;
+}
+.paired-home .actions {
+  margin: 7px 0 0;
+}
+.paired-home h2 {
+  margin-top: 9px;
+  font-size: 15px;
+}
+.paired-home p {
+  margin: 3px 0 6px;
+}
+.wish-strip,
+.moment-head,
+.moment-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.wish-strip {
+  border-radius: 15px;
+  background: linear-gradient(105deg, #fce9e2, #fff5e4);
+  padding: 8px 13px;
+  margin-top: 10px;
+}
+.wish-strip small {
+  color: #78544b;
+}
+.wish-pill {
+  background: #fffaf4;
+  box-shadow: 0 1px 3px #722f221c;
+}
+.moment-book {
+  border-radius: 16px;
+  background: linear-gradient(113deg, #ede9fa, #fff2dc);
+  padding: 12px 15px;
+  color: #574f72;
+  margin: 12px 0;
+}
+.moment-head svg {
+  color: #965e36;
+  fill: #f4c46e;
+}
+.moment-head small {
+  margin-left: auto;
+}
+.moment-line {
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.replay {
+  background: #fffaf4;
+  font-size: 12px;
+  padding: 6px 11px;
+}
+.moment-book summary {
+  color: #716485;
+  font-size: 12px;
+  margin: 8px 0 0;
+}
+@media (max-width: 440px) {
+  .wish-strip {
+    flex-wrap: wrap;
+  }
+  .paired-home .hero .animal {
+    right: 0;
+    width: 104px;
+  }
+  #toolbar #share {
+    max-width: 32vw;
+  }
+}

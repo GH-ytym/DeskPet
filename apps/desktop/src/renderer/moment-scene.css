@@ -1,0 +1,230 @@
+.moment-scene,
+.moment-scene * {
+  pointer-events: none;
+  user-select: none;
+}
+.moment-scene {
+  --wr-accent: #f5b042;
+  position: absolute;
+  bottom: 62px;
+  translate: -50% 0;
+  display: grid;
+  justify-items: center;
+  align-items: end;
+  container-type: inline-size;
+}
+.moment-scene[data-bank='apricot'] {
+  --wr-accent: #ff9380;
+}
+.moment-scene svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 1px 1px #9c503144) drop-shadow(0 1px 4px #ffb34546);
+}
+.moment-scene .wr-ink {
+  filter: drop-shadow(0 0 3px #ffb92bbd);
+}
+.moment-scene .wr-star,
+.moment-scene .wr-paw,
+.moment-scene .wr-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.moment-scene .wr-trail {
+  opacity: 0;
+}
+.moment-scene .wr-caption {
+  color: #774127;
+  font:
+    600 13px/18px 'Microsoft YaHei UI',
+    sans-serif;
+  text-align: center;
+  border: 1px solid var(--wr-accent);
+  border-radius: 18px;
+  box-shadow:
+    inset 0 0 0 2px #fffdf6,
+    0 2px 6px #75361428;
+  background: linear-gradient(#fffdf2, #ffeac8);
+  padding: 4px 13px;
+  margin-top: -5px;
+}
+@container (width < 184px) {
+  .moment-scene .wr-caption {
+    font-size: 12px;
+    padding: 3px 6px;
+    max-width: 112px;
+    word-break: keep-all;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .moment-scene,
+  .moment-scene [class^='wr-'] {
+    animation-duration: var(--wr-duration);
+    animation-delay: var(--wr-delay);
+    animation-fill-mode: both;
+    animation-timing-function: ease-in-out;
+  }
+  .moment-scene {
+    animation-name: wr-moment;
+  }
+  .moment-scene .wr-star {
+    animation-name: wr-swoop;
+  }
+  .moment-scene .wr-trail {
+    animation-name: wr-comet;
+  }
+  .moment-scene .wr-paw {
+    animation-name: wr-high-five;
+  }
+  .moment-scene .wr-pulse {
+    animation-name: wr-heartbeat;
+  }
+  .moment-scene .wr-dust {
+    animation-name: wr-twinkle;
+  }
+  .moment-scene .wr-caption {
+    animation-name: wr-letter;
+  }
+  .moment-scene .wr-ink {
+    stroke-dasharray: 1;
+    animation-name: wr-trace;
+  }
+}
+@keyframes wr-moment {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  5%,
+  87% {
+    opacity: 1;
+  }
+  87% {
+    transform: translateY(0);
+  }
+  100% {
+    transform: translateY(-5px);
+  }
+}
+@keyframes wr-swoop {
+  0% {
+    transform: translate(-80px, 20px) rotate(-46deg) scale(0.3);
+  }
+  11% {
+    transform: translate(-38px, -13px) rotate(-12deg) scale(0.9);
+  }
+  21% {
+    transform: translate(6px, 2px) rotate(14deg) scale(1.03);
+  }
+  27% {
+    transform: translate(-1px, 0) rotate(-3deg);
+  }
+  40%,
+  74% {
+    transform: translate(0, 0) rotate(2deg);
+  }
+  58%,
+  89% {
+    transform: translate(-1px, -2px) rotate(-2deg);
+  }
+  100% {
+    transform: translate(-5px, 0) scale(0.94);
+  }
+}
+@keyframes wr-comet {
+  0%,
+  25%,
+  100% {
+    opacity: 0;
+  }
+  12%,
+  17% {
+    opacity: 1;
+  }
+}
+@keyframes wr-high-five {
+  0%,
+  13% {
+    opacity: 0;
+    transform: translate(-27px, 22px) rotate(-25deg) scale(0.35);
+  }
+  21% {
+    opacity: 1;
+    transform: translate(-12px, 6px) rotate(-16deg) scale(0.88);
+  }
+  27% {
+    transform: translate(2px, -2px) rotate(5deg) scale(1.07, 0.91);
+  }
+  32% {
+    transform: translate(-3px, 1px) rotate(-4deg);
+  }
+  38%,
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes wr-heartbeat {
+  0%,
+  25% {
+    opacity: 0;
+    transform: translateY(18px) scale(0.25);
+  }
+  34%,
+  58%,
+  79% {
+    opacity: 1;
+    transform: scale(1.22);
+  }
+  40%,
+  64%,
+  100% {
+    opacity: 1;
+    transform: scale(0.96);
+  }
+}
+@keyframes wr-twinkle {
+  0%,
+  24% {
+    opacity: 0;
+  }
+  31%,
+  61%,
+  86% {
+    opacity: 1;
+  }
+  47%,
+  71%,
+  100% {
+    opacity: 0.32;
+  }
+}
+@keyframes wr-letter {
+  0%,
+  29% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.94);
+  }
+  40%,
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes wr-trace {
+  0%,
+  26% {
+    opacity: 0;
+    stroke-dashoffset: 1;
+  }
+  27% {
+    opacity: 1;
+    stroke-dashoffset: 1;
+  }
+  49%,
+  100% {
+    opacity: 1;
+    stroke-dashoffset: 0;
+  }
+}

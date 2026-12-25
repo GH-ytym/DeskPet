@@ -1,3 +1,4 @@
+import { dailyMoments } from './moments'
 import type { LocalState, View } from '../../../../packages/protocol/messages'
 import { landscape, icon, pet } from './art'
 import { actionable, canSuggest, dayKey, localDate, quickTimes } from '../main/reminders'
@@ -31,6 +32,7 @@ type PanelState = {
   code: string
   notice: string
   confirmLeave: boolean
+  serverNow: number
   reminderId: string
   week: boolean
   editing: string
@@ -73,7 +75,8 @@ export function panelContent(tab: number, state: PanelState) {
         hero('今天，分你一半。', '一只小兽，住在两个人的桌角。') +
         '<h2>先和线团打个招呼</h2><p>摸摸它的脑袋，或按住它，挪到喜欢的桌角。<br>配对后，它会把大的那半烤红薯送到对方桌上。</p><div class="actions">' +
         btn('pair', icon('link') + '邀请或加入', 'primary') +
-        btn('preview', '自己试一试') +
+        btn('preview', '试分红薯') +
+        btn('preview-moment', icon('heart') + '预览碰爪', 'wish-pill') +
         '</div>'
       )
     return (
@@ -81,11 +84,21 @@ export function panelContent(tab: number, state: PanelState) {
         '和 ' + esc(view.partner.slice(0, 6)) + ' 的小窝',
         esc(mood[view.mood] || '未共享状态'),
       ) +
+      (view.wishEnabled
+        ? `<div class="wish-strip">${btn('wish', icon('heart') + ' 刚好想你', 'wish-pill')}<small>只点一次，悄悄藏好。<br>10 分钟内两人都点了，星星才会碰爪。</small></div>`
+        : '') +
       '<h2>把球甩向' +
       (view.side === 0 ? '右边 →' : '左边 ←') +
       '</h2><p>轻点球就能传过去，也能甩出。滚动时点一下就能停住。<br>不想打扰对方？点一下底部的红薯，把大的那半送过去。</p><div class="actions">' +
       btn('fold', '回到桌角 ' + icon('down'), 'primary') +
       btn('home', '送线团回窝') +
+      (view.wishEnabled
+        ? local.focus
+          ? '<small>' +
+            (local.focusUntil ? '专注到 ' + date(local.focusUntil) : '正在专注') +
+            '</small>'
+          : btn('timed', icon('moon') + '25 分钟', 'time-chip')
+        : '') +
       '</div>'
     )
   }
@@ -148,13 +161,25 @@ export function panelContent(tab: number, state: PanelState) {
     const sent = events.filter((e) => e.text.startsWith('送出')).length,
       got = events.length - sent
     const days = new Set(events.map((e) => dayKey(e.at))).size
+    const stars = local.room ? dailyMoments(local.moments ?? [], state.serverNow, week) : []
+    const upcoming = list.filter((m) => !m.done && m.due > Date.now()).length
     const summary = events.length
       ? `${week ? '有 ' + days + ' 天有收发记录。' : ''}送出 ${sent} 份心意，收到 ${got} 份暖意。`
-      : '小窝很安静。'
+      : stars.length
+        ? '两颗星星刚好在这里相遇了。'
+        : '小窝很安静。'
     const inbox = local.received?.length
+    const bookmarks = stars.length
+      ? `<div class="moment-book">
+        <div class="moment-head">${icon('spark')}<b>刚好想你</b><small>本机回看 · 近 7 天</small></div>
+        ${stars.map((m) => `<div class="moment-line"><span class="grow">${date(m.at)}　两颗星星碰了爪</span>${btn('replay:' + m.at, '回看星轨', 'replay')}</div>`).join('')}
+        <details><summary>关于这个片段</summary><p>只有双方都点过心形，才会在这里留下当天最近的一次相遇。匹配结果在服务端保留 24 小时供重连。回看、清除只影响本机，不随收发记录导出。</p>${btn('clear-moments', '清除本机全部星轨', 'warn')}</details>
+      </div>`
+      : ''
     const archive = local.memories.filter((x) => x.room !== (local.room || ''))
     return `<div class="diary-head"><h2>${week ? '近七天' : '今天'}的生活小结</h2>${btn('period', week ? '看今天' : '近七天', 'time-chip')}</div>
-      <div class="digest"><div>${summary}<br><small>还有 ${list.filter((m) => !m.done && m.due > Date.now()).length} 件事等你记挂。</small></div><div class="animal">${pet}</div></div>
+      <div class="digest"><div>${summary}<br><small>${upcoming ? '还有 ' + upcoming + ' 件事等你记挂。' : '暂时没有要提醒的事。'}</small></div><div class="animal">${pet}</div></div>
+      ${bookmarks}
       ${inbox ? `<div class="row"><span class="grow">有心意在食盒里保温</span>${local.focus ? '结束专注后可查看' : btn('next', '打开食盒')}</div>` : ''}
       <div class="row"><b class="grow">我的备忘</b>${btn('care', '＋ 记一件事')}</div>
       ${list
@@ -171,6 +196,9 @@ export function panelContent(tab: number, state: PanelState) {
       ${history.length ? btn('export', '导出全部收发片段', 'time-chip') : ''}
       ${archive.length ? `<details><summary>其他配对与单人备忘 · 已暂停</summary>${archive.map((m) => `<div class="row"><span class="grow">${esc(m.text)}</span>${btn('purge:' + m.id, '删除')}</div>`).join('')}</details>` : ''}
       <p><small>仅汇总本机实际记录的互动，不读取其他应用。导出不含私人备忘。</small></p>`
+  }
+  if (tab === 0 && view?.wishEnabled) {
+    return '<div class="paired-home">' + welcome() + '</div>'
   }
   return (
     [welcome, care, diary, pairing][tab]() +

@@ -2,13 +2,21 @@
 
 两台电脑共同养一只叫「线团」的小貂。把球甩到另一块屏幕上，或轻点一次，把一根红薯的大半送过去。对方专注时，先把热气留在食盒里。
 
-Windows x64 双端 0.2.0-rc.2，Electron + TypeScript + Blender + Three.js + WebSocket + SQLite。**目前是可运行的开发版本，不是公网多租户服务。**
+Windows x64 双端 0.3.0-preview.1，Electron + TypeScript + Blender + Three.js + WebSocket + SQLite。**目前是可运行的开发版本，不是公网多租户服务。**
 
 ## 直接体验（免 Node）
 
 Windows x64 测试包完整解压后：单机双开用 **Trial.cmd**；两台电脑在可信私网，由 A 打开 **Host.cmd** 选择网卡，B 打开 **Join.cmd** 输入 A 显示的地址。两端再用一次性配对码确认。不要直接双击 DeskPet.exe。团队有 WSS 时也可在两端 Join。
 
-[Windows 指南](docs/windows-guide.md) · [交付结果](docs/release-check.md) · [双机验收表](docs/device-acceptance.md) · [加密中继部署](deploy/README.md)
+[Windows 指南](docs/windows-guide.md) · [上版 RC2 基线](docs/release-check.md) · [双机验收表](docs/device-acceptance.md) · [加密中继部署](deploy/README.md)
+
+### 新玩法：刚好想你
+
+**点一下桌角的心，不会打断另一边。** 两人都在 10 分钟内点过心形，桌角才会亮起双星，飞向彼此、碰爪、画出心形。没有单方面的等待、催促或未回应记录。专注时不播放，之后可从「生活手记」回看。匹配后有 10 分钟静默期。
+
+未配对时在小窝选「预览碰爪」就能看动效，明确标注本机预览，不需要联机对象。与旧版服务连接时不出现发送入口。详见[实现与隐私边界](docs/engineering.md#双星碰爪)。
+
+<img src="docs/screenshots/moment.png" alt="双星碰爪" width="345"> <img src="docs/screenshots/moment-book.png" alt="在生活手记里回看星轨" width="345">
 
 ## 从源码运行
 
