@@ -23,21 +23,51 @@ def fabric(mat):
     links.new(bump.outputs['Normal'], nodes['Principled BSDF'].inputs['Normal'])
 
 
+def animate(rig):
+    """A four-second take with a readable greeting between two idle holds."""
+    for frame in range(1, 98, 3):
+        phase = (frame-1)*pi/48
+        blend = min(1., max(0., min(frame-28, 76-frame)/13))
+        hello = blend*blend*(3-2*blend)
+        wave = sin((frame-43)*pi/11)*hello
+        poses = rig.pose.bones
+
+        def key(name, rotation=(0., 0., 0.), translation=(0., 0., 0.)):
+            b = poses[name]
+            b.rotation_mode = 'XYZ'
+            b.rotation_euler = rotation
+            b.location = translation
+            b.keyframe_insert(data_path='rotation_euler', frame=frame)
+            b.keyframe_insert(data_path='location', frame=frame)
+
+        key('Spine', (.022*sin(phase)-.034*hello, 0, .019*sin(phase)))
+        key('Head', (.023*sin(phase-.5)-.077*hello, .172*hello,
+                     -.31+.092*sin(phase-.6)-.058*hello), (0, 0, .046*hello))
+        key('Mouth', translation=(0, -.177*hello, 0))
+        key('EyeL', translation=(0, .20*hello, 0))
+        key('LidL', translation=(0, -.14*hello, 0))
+        key('EarL', (0, -.115*wave, 0))
+        key('ArmL', (-1.01*hello, 0, -.778*hello-.108*wave),
+            (-.06*hello, -.093*hello, .016*hello))
+        key('ArmR', (-.25*hello, .11*hello, 0))
+        # Keep the wrist aligned with the lens without rotating the entire forearm.
+        pad = Euler((-2.27*hello, -.32*hello-.275*wave, -.56*hello)).to_quaternion()
+        local = poses['ArmL'].rotation_euler.to_quaternion().inverted() @ pad
+        key('WristL', local.to_euler())
+        for i in range(4):
+            key('Tail'+str(i), (.043*sin(phase-(i+2)*.52), 0, .023*sin(phase-i*.6)))
+    rig.animation_data.action.name = 'Thread | Tap to say hello'
+    for label, frame in [('Rest', 1), ('High five', 49), ('Rest', 79)]:
+        bpy.context.scene.timeline_markers.new(label, frame=frame)
+
+
 def setup(scene, rig, source, materials):
     for key in ('Knit', 'Piping', 'Thread', 'Embroidery'):
         fabric(materials[key])
     rig.show_in_front = False
     scene.render.fps = 24
     scene.frame_end = 96
-    for f in range(1, 98, 6):
-        phase = (f-1)*pi/48
-        for i, name in enumerate(['Spine', 'Head', 'Tail0', 'Tail1', 'Tail2', 'Tail3']):
-            b = rig.pose.bones[name]
-            b.rotation_mode = 'XYZ'
-            b.rotation_euler.x = (.024 if i < 2 else .059)*sin(phase-i*.52)
-            b.rotation_euler.z = (-.283 if i == 1 else 0.) + (.16 if i == 1 else .028)*sin(phase-i*.6)
-            b.keyframe_insert(data_path='rotation_euler', frame=f)
-    rig.animation_data.action.name = 'Quiet afternoon'
+    animate(rig)
     scene.frame_set(1)
 
     stage = bpy.data.collections.new('04 | Portrait studio')

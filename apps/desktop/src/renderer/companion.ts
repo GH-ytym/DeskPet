@@ -2,6 +2,8 @@ import {
   DirectionalLight,
   HemisphereLight,
   OrthographicCamera,
+  Euler,
+  Quaternion,
   Scene,
   WebGLRenderer,
   Object3D,
@@ -59,6 +61,25 @@ function prepareCoat(model: Object3D) {
   }
 }
 
+// Absolute headings put the plume alongside the cheek, then across the paws.
+// Convert to local rotations so each segment can ease from its own live sway.
+function foldedTail(side: number) {
+  let parent = new Quaternion()
+  return [
+    [1.32, -0.2],
+    [2.33, 0.34],
+    [3.1, 0.69],
+    [4.2, 1.28],
+  ].map(([azimuth, pitch]) => {
+    const facing = new Quaternion().setFromEuler(new Euler(-pitch, 0, side * azimuth, 'ZYX'))
+    const local = parent.invert().multiply(facing)
+    parent = facing
+    return local
+  })
+}
+const tuckLeft = foldedTail(1),
+  tuckRight = foldedTail(-1)
+
 // The canvas is decorative. The smaller parent remains the physical hit target.
 export async function companion(host: HTMLElement) {
   const canvas = document.createElement('canvas')
@@ -90,7 +111,12 @@ export async function companion(host: HTMLElement) {
     if (node.type === 'Bone') joints[node.name] = node
     node.frustumCulled = false
   })
-  const { Spine, Head, Ribbon } = joints
+  const { Spine, Head, Ribbon, Mouth } = joints
+  const palm = new Quaternion(),
+    palmAngle = new Euler(),
+    forearm = new Quaternion()
+  let waveStart = 0,
+    greeted = false
   const rest = Spine.rotation.x
   let last = 0,
     yaw = 0.58,
@@ -125,10 +151,13 @@ export async function companion(host: HTMLElement) {
     run = smooth(run, motion ? speed : 0, 16)
     nap = smooth(nap, +(mode === 'sleep'), 5)
     lift = smooth(lift, +(mode === 'drag'))
-    joy = smooth(joy, +(mode === 'happy'))
+    if (mode === 'happy' && !greeted) waveStart = now
+    greeted = mode === 'happy'
+    joy = smooth(joy, +greeted, 12)
+    const wave = motion ? Math.sin(Math.max(0, (now - waveStart) / 1000 - 0.18) * 11) * joy : 0
     hold = smooth(hold, +carry)
     look = smooth(look, lean * lift, 8)
-    const target = direction * (0.59 + run * 0.55 + nap * 0.16)
+    const target = direction * (0.59 + run * 0.55 - nap * 0.3 - 0.08 * joy)
     // Critically damped yaw, never mirror or restart a take when changing sides.
     const delta = yaw - target,
       v = rate + 14 * delta
@@ -139,42 +168,60 @@ export async function companion(host: HTMLElement) {
     const stride = sin(step) * run,
       bounce = (1 - cos(2 * step)) * 0.068 * run
     const breath = sin(2.45 * t) * 0.019
-    model.position.y = bounce + joy * (0.06 + 0.055 * sin(11 * t))
-    model.scale.y = 1 + breath - 0.19 * nap + 0.07 * lift
-    Spine.rotation.x = rest + 0.19 * run + 0.19 * nap - 0.04 * joy
+    model.position.y = bounce + 0.042 * joy + 0.026 * wave
+    model.scale.y = 1 + breath - 0.16 * nap + 0.07 * lift
+    Spine.rotation.x = rest + 0.19 * run + 0.035 * nap - 0.04 * joy
     Spine.rotation.z = 0.095 * stride
     Spine.rotation.y = look * 0.26 + 0.04 * stride
-    Head.position.z = 0.79 - 0.235 * nap
+    Head.position.z = 0.79 - 0.199 * nap + 0.046 * joy
     Head.rotation.x =
-      -0.12 * run + 0.14 * nap + breath * 1.7 - 0.09 * joy + 0.08 * hold * sin(t * 8)
-    Head.rotation.y = 0.063 * sin(1.79 * t) + 0.24 * nap + 0.16 * joy - 0.14 * look
+      -0.12 * run + 0.058 * nap + breath * 1.7 - 0.09 * joy + 0.08 * hold * sin(t * 8)
+    Head.rotation.y = 0.063 * sin(1.79 * t) + direction * (-0.19 * nap + 0.183 * joy) - 0.14 * look
     Head.rotation.z = -yaw * 0.43 + 0.09 * sin(t * 1.25) * (1 - nap) + rate * 0.018
+    Mouth.position.y = -0.694 - 0.177 * joy
+    Mouth.scale.z = 0.3 + 0.7 * joy
     if (now > blinkAt + 190) blinkAt = now + 2400 + Math.random() * 3200
     const blink = motion ? Math.max(0, 1 - Math.abs(now - blinkAt - 95) / 95) : 0
     for (const s of [-1, 1]) {
       const l = s < 0 ? 'L' : 'R'
-      joints['Eye' + l].scale.z = 1 - 0.82 * Math.max(nap, blink, joy)
-      const closed = Math.max(nap, joy) > 0.71
+      const near = s === -direction
+      const salute = near ? joy : 0
+      const eyelid = Math.max(Math.min(1, nap * 1.68), blink, salute)
+      joints['Eye' + l].scale.z = 1 - 0.84 * eyelid
+      const closed = eyelid > 0.76
       joints['Eye' + l].position.y = closed ? -0.48 : -0.678
       joints['Lid' + l].position.y = closed ? -0.69 : -0.55
       joints['Ear' + l].rotation.y =
         s * (0.32 * nap + 0.11 * stride + 0.09 * joy * sin(14 * t) + 0.033 * sin(3 * t + s))
       const foot = joints['Foot' + l]
-      foot.rotation.x = -s * stride * 0.88 + 0.55 * lift - 0.25 * nap
+      foot.rotation.x = -s * stride * 0.69 + 0.55 * lift - 0.25 * nap
       foot.position.z = 0.05 + Math.max(0, s * cos(step)) * 0.17 * run - 0.1 * lift
       const arm = joints['Arm' + l]
-      arm.rotation.x = s * 0.78 * stride * (1 - hold) - 0.64 * hold - 0.35 * joy + 0.44 * lift
-      arm.rotation.y = s * (0.26 * hold - 0.42 * joy - 0.29 * lift)
+      const wrist = joints['Wrist' + l]
+      // Roll the pad towards the viewer independently of the shoulder.
+      arm.position.set(s * (0.43 + 0.06 * salute), -0.19 - 0.093 * salute, 0.57 + 0.016 * salute)
+      arm.rotation.set(
+        s * 0.719 * stride * (1 - hold) -
+          0.6 * hold -
+          0.25 * joy +
+          0.44 * lift -
+          0.76 * salute -
+          0.13 * nap,
+        s * (0.26 * hold - 0.29 * lift + 0.11 * (joy - salute)),
+        s * (0.778 * salute + (near ? 0.108 * wave : 0)),
+        'ZYX',
+      )
+      palm.setFromEuler(palmAngle.set(-2.27, s * (0.32 + 0.275 * wave), s * 0.39, 'ZYX'))
+      forearm.copy(arm.quaternion).invert().multiply(palm)
+      wrist.quaternion.identity().slerp(forearm, salute)
     }
-    Ribbon.rotation.y = 0.14 * sin(4 * t) + 0.31 * run + 0.08 * stride
+    Ribbon.rotation.y = 0.1 * sin(4 * t) + 0.2 * run + 0.08 * stride
     for (let i = 0; i < 4; i++) {
       const b = joints['Tail' + i]
-      b.rotation.x =
-        0.053 * sin(t * 2.45 - i * 0.64) -
-        0.085 * run +
-        0.052 * run * sin(step * 2 - i * 0.81) -
-        0.1 * nap
-      b.rotation.z = 0.066 * sin(t * 1.84 - i * 0.55) - 0.009 * rate
+      const bend =
+        0.053 * sin(t * 2.45 - i * 0.64) - 0.085 * run + 0.052 * run * sin(step * 2 - i * 0.81)
+      b.rotation.set(bend, 0, 0.066 * sin(t * 1.84 - i * 0.55) - 0.009 * rate)
+      b.quaternion.slerp(direction > 0 ? tuckLeft[i] : tuckRight[i], nap)
     }
     renderer.render(world, camera)
     return true

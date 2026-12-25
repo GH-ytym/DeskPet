@@ -35,6 +35,7 @@ def bone(name, pos, parent='Spine'):
 
 bone('Spine', (0, 0, .36), None)
 bone('Head', (0, -.08, 1.15))
+bone('Mouth', (0, -.774, 1.458), 'Head')
 bone('Ribbon', (-.48, -.27, 1.03))
 for i in range(4):
     bone('Tail'+str(i), (0, .42 + i*.42, .44 + i*i*.09), 'Tail'+str(i-1) if i else 'Spine')
@@ -43,6 +44,7 @@ for s, suffix in [(-1, 'L'), (1, 'R')]:
     bone('Lid'+suffix, (.37*s, -.63, 1.67), 'Head')
     bone('Eye'+suffix, (.37*s, -.758, 1.67), 'Head')
     bone('Arm'+suffix, (.43*s, -.19, .93))
+    bone('Wrist'+suffix, (.452*s, -.535, .671), 'Arm'+suffix)
     bone('Foot'+suffix, (.30*s, .01, .41))
 bpy.ops.object.mode_set(mode='OBJECT')
 data.display_type = 'STICK'
@@ -195,8 +197,39 @@ for s, l in [(-1, 'L'), (1, 'R')]:
     def sleeve(p, t, a):
         return mix(mix(chestnut, caramel, 1.-t), honey, smooth((t-.40+.042*cos(a*5))/.18))
 
-    oval('Paw'+l, arm, sleeve, (.465*s, -.405, .742), (.179, .182, .334),
-         (-.72, .22*s, 0), taper=.15, res=22, fur=(640, down))
+    # The mitten folds under the arm at rest. Its underside is readable during a wave.
+    wrist = 'Wrist'+l
+    anchor = Vector((.452*s, -.535, .671))
+    tilt = (-.86, 0., 0.)
+    basis = Euler(tilt).to_matrix()
+    def palm(x, y, z):
+        return anchor + basis @ Vector((x, y, z))
+
+    def mitten(p, t, a):
+        return mix(rgb('8D422D'), rgb('D47842'), t*.78)
+
+    def palm_flow(p, n):
+        # Tight undercoat on the inside keeps the pink beans clear in close-up.
+        inside = smooth((n.dot(basis.col[1])-.1)/.6)
+        return (p.x*.42, -.51, -1.), .048-.037*inside
+
+    oval('Sleeve'+l, arm, sleeve, (.453*s, -.366, .798), (.152, .15, .295),
+         (-.898, .046*s, 0), taper=.06, res=20, fur=(502, down))
+    oval('Paw'+l, wrist, mitten, palm(0, 0, -.082), (.203, .145, .193),
+         tilt, taper=.055, res=24, fur=(558, palm_flow))
+    for j in range(-1, 2):
+        x, z = j*.118, -.222+.048*j*j
+        oval('Finger'+l, wrist, mitten, palm(x, .009, z), (.081, .096, .093),
+             tilt, res=14, fur=(88, palm_flow))
+        oval('Finger pad'+l, wrist, 'Petal', palm(x, .1, z-.007), (.045, .029, .043),
+             tilt, res=12)
+
+    def heart_pad(t, a):
+        # Rounded cleft toward the toes. The pad is attached to the rotating wrist.
+        r = sin(pi*t)
+        return palm(.099*r*cos(a), .142+.031*cos(pi*t),
+                    -.061+.085*r*sin(a)+.029*exp(-((cos(a)/.35)**2))*r*r-.014*r*r*cos(2*a))
+    surface('Heart bean'+l, wrist, 'Petal', heart_pad, 16, 36)
     oval('Boot'+l, foot, lambda p, t, a: mix(chestnut, ginger, t*.8),
          (.312*s, -.202, .19), (.243, .335, .20), (.07, 0, .17*s), res=20, fur=(630, down))
     oval('Bean'+l, foot, 'Petal', (.348*s, -.476, .114), (.096, .071, .064), (.52, 0, 0))
@@ -209,63 +242,67 @@ for s, l in [(-1, 'L'), (1, 'R')]:
 # Facial landmarks share the same analytical surface, so details follow cheek volume.
 def profile(z):
     h = (z-1.775)/.697
-    return max(0, 1.-h*h)**.447*(1.-.128*h+.042*exp(-((h+.32)/.26)**2))
+    return max(0, 1.-h*h)**.39*(1.-.114*h+.07*exp(-((h+.33)/.29)**2))
 
 
 def snout(x, z):
-    return .126*exp(-((abs(x)-.092)/.232)**2-((z-1.526)/.14)**2)
+    return .108*exp(-((abs(x)-.092)/.232)**2-((z-1.526)/.14)**2)
 
 
 def front(x, z):
-    return -.087-.736*sqrt(max(0, profile(z)**2-(x/.951)**2))-snout(x, z)
+    return -.087-.736*sqrt(max(0, profile(z)**2-(x/.974)**2))-snout(x, z)
 
 
 def head(t, a):
     z = 1.775-.697*cos(pi*t)
     r = profile(z) if 0 < t < 1 else 0.
-    x = .951*r*cos(a)
+    x = .974*r*cos(a)
     return x, -.087+.736*r*sin(a)-snout(x, z)*max(0, -sin(a))**3, z
 
 
 def complexion(p, t, a):
+    # Biscuit cap, an ivory double arch and a single cream blaze; no hard decal borders.
     x, y, z = abs(p.x), p.y, p.z
-    shade = mix(honey, cream, smooth((2.58-z)/.81))
+    crown = mix(rgb('E7914F'), honey, smooth((2.51-z)/.47))
+    shade = mix(crown, cream, smooth((1.89-z)/.45))
     if y < 0:
-        bib = 1.595+.041*exp(-((x-.135)/.13)**2)-.105*x-.18*exp(-((x-.43)/.19)**2)
-        shade = mix(shade, snow, smooth((bib-z+.047)/.089))
-        blush = exp(-((x-.617)/.163)**2-((z-1.553)/.089)**2)
-        shade = mix(shade, rose, .91*blush)
-        socket = exp(-((x-.388)/.176)**2-((z-1.735)/.19)**2)
-        shade *= 1.-.31*socket
-        stripe = exp(-((x-.23)/.061)**2-((z-2.255)/.168)**2)
-        shade = mix(shade, snow, .63*stripe)
-    return shade*(.79+.21*smooth((z-1.12)/.3))
-
+        facing = smooth(-y/.52)
+        arch = 2.122 - .36*((x-.34)/.52)**2
+        mask = smooth((arch-z+.049)/.099)
+        blaze = smooth((.086+.033*cos(12*z)-x)/.048)*smooth((2.37-z)/.16)
+        shade = mix(shade, cream, max(.92*mask, .97*blaze)*facing)
+        muzzle = 1.64+.044*exp(-((x-.114)/.107)**2)-.136*exp(-((x-.44)/.164)**2)
+        shade = mix(shade, snow, smooth((muzzle-z+.046)/.092)*smooth(-y/.32))
+        blush = exp(-((x-.649)/.172)**2-((z-1.556)/.097)**2)
+        shade = mix(shade, rose, .92*blush)
+        socket = exp(-((x-.398)/.185)**2-((z-1.711)/.193)**2)
+        shade *= 1.-.33*socket
+    return shade*(.83+.17*smooth((z-1.12)/.3))
 
 def face_flow(p, n):
     x, y, z = p
     brow = smooth((z-1.86)/.43)
     fluffy = max(smooth((abs(x)-.65)/.21), smooth((y+.46)/.36), brow)
-    return (x*1.8-.3*brow, .64, z-1.91+brow), .026+fluffy*(.055+.016*cos(19*z))
+    return (x*1.8-.3*brow, .64, z-1.91+brow), .020+fluffy*(.054+.016*cos(19*z))
 
 
 surface('Cheeks', 'Head', complexion, head, 72, 128, fur=(10200, face_flow))
 for s, l in [(-1, 'L'), (1, 'R')]:
     # Closed cupped ear. First move outwards over the back, then roll into the bowl.
     ear = 'Ear'+l
-    pivot = Vector((.697*s, -.017, 2.245))
+    pivot = Vector((.713*s, -.036, 2.245))
     ear_basis = Euler((-.17, s*.49, s*.19)).to_matrix()
 
     def cup(t, a):
         r = sin(pi*t)
-        x = r*cos(a)*.335*(1-.09*sin(a))
+        x = r*cos(a)*.35*(1-.09*sin(a))
         y = .21*cos(pi*t)+.172*smooth((t-.678)/.25)
-        z = r*sin(a)*.378
+        z = r*sin(a)*.349
         return pivot + ear_basis @ Vector((x, y, z))
 
     def rim(p, t, a):
-        coat = mix(caramel, ginger, .34+.61*t)
-        coat = mix(coat, cream, smooth((t-.515)/.145))
+        coat = mix(chestnut, caramel, .36+.64*t)
+        coat = mix(coat, cream, smooth((t-.58)/.087))
         return mix(coat, mix(peach, inner, smooth((t-.72)/.20)), smooth((t-.674)/.062))
 
     def ear_flow(p, n):
@@ -278,30 +315,30 @@ for s, l in [(-1, 'L'), (1, 'R')]:
              fur=(90, lambda p, n: ((s*.48, -.42, 1.), .034)))
 
     # Round eyes, cocoa-to-amber iris, dark outer edge and two offset catchlights.
-    x = .388*s
-    z = 1.716
+    x = .399*s
+    z = 1.703
     y = front(x, z)-.012
     eye = 'Eye'+l
     axis = Euler((.02, 0, .33*s)).to_matrix()
     def glass(p, t, a):
-        amber = exp(-((t-.271)/.113)**2)*smooth((-sin(a)-.28)/.54)
-        return mix(rgb('301C25'), rgb('C76936'), amber)
+        amber = exp(-((t-.278)/.102)**2)*smooth((-sin(a)-.28)/.54)
+        return mix(rgb('29182A'), rgb('C6773F'), amber)
 
-    oval('Iris '+l, eye, glass, (x, y, z), (.137, .086, .166),
+    oval('Iris '+l, eye, glass, (x, y, z), (.156, .095, .171),
          (.02, 0, .33*s), res=24, polish='Iris')
-    for i, (dx, dz, r) in enumerate([(-.044, .066, .035), (.047, -.043, .017)]):
-        offset = axis @ Vector((dx, -.084 if i else -.075, dz))
+    for i, (dx, dz, r) in enumerate([(-.052, .063, .043), (.055, -.045, .019), (.018, .095, .011)]):
+        offset = axis @ Vector((dx, -.092 if i==1 else -.083, dz))
         oval('Catchlight '+l, eye, 'Light', Vector((x, y, z))+offset, (r, .013, r),
              (.02, 0, .33*s), res=9)
 
     def arc(t):
-        u = x + (t-.5)*.247
-        h = 1.674+.080*sin(pi*t)
-        return u, front(u, h)+.116, h
+        u = x + (t-.5)*.277
+        h = 1.666+.072*sin(pi*t)
+        return u, front(u, h)+.11, h
     stroke('Laugh '+l, 'Lid'+l, 'Espresso', arc, .024, steps=22)
-    oval('Brow '+l, 'Head', 'Brow', (.415*s, front(.415, 1.991)-.016, 1.991),
-         (.074, .019, .026), (-.32, .12*s, .355*s))
-    for dx, dz in [(.61, 1.59), (.667, 1.568)]:
+    oval('Brow '+l, 'Head', 'Brow', (.419*s, front(.419, 1.964)-.015, 1.964),
+         (.066, .020, .022), (-.32, .12*s, .355*s))
+    for dx, dz in [(.623, 1.595), (.68, 1.569)]:
         oval('Freckle '+l, 'Head', 'Embroidery', (dx*s, front(dx, dz)-.012, dz),
              (.017, .012, .015), res=8)
 
@@ -313,9 +350,15 @@ for s, l in [(-1, 'L'), (1, 'R')]:
 
     # Tufts follow the outline instead of drawing lines on top of the cheeks.
     for i in range(3):
-        oval('Flick '+l, 'Head', cloud, (s*(.874-i*.016), -.123, 1.662-i*.097),
-             (.098, .14, .195), (.32, s*(1.66+i*.14), 0), taper=.47, res=12,
+        oval('Flick '+l, 'Head', cloud, (s*(.927-i*.022), -.123, 1.662-i*.097),
+             (.098, .14, .195), (.32, s*(1.48+i*.19), 0), taper=.47, res=12,
              fur=(170, lambda p, n: ((s, .21, -.34), .061)))
+
+# A small, layered smile slides out from inside the muzzle when greeted.
+oval('Open smile', 'Mouth', 'Espresso', (0, -.774, 1.458), (.105, .035, .082),
+     (-.21, 0, 0), taper=-.19, res=16)
+oval('Tongue', 'Mouth', 'Petal', (0, -.806, 1.424), (.064, .019, .038),
+     (-.2, 0, 0), res=16)
 
 oval('Button nose', 'Head', 'Nose', (0, front(0, 1.575)-.018, 1.575),
      (.092, .056, .061), taper=-.37, res=16)
@@ -404,11 +447,14 @@ surface('Plume', None, plume_color, plume, 72, 74, fur=(8910, plume_flow))
 
 
 def yarn(t):
-    return (.036*sin(pi*t), 1.875+.586*t, 2.178+.333*sin(t*pi*1.22)+.038*t)
+    # The loose red thread at the tip makes a small, open heart-shaped loop.
+    a = 2*pi*t-.19
+    return (.08*t, 1.934+.245*sin(a)**3,
+            2.42+.013*(13*cos(a)-5*cos(2*a)-2*cos(3*a)-cos(4*a)))
 
 
 stroke('Tail thread', 'Tail3', 'Thread', yarn,
-       lambda t: .031*(1-.38*t)*min(1., 14*(1-t)), 38, 10, (1, 0, 0))
+       lambda t: (.026-.006*t)*min(1., t*84, (1-t)*84), 126, 10, (1, 0, 0))
 
 
 desktop = groom.attach(rig, materials['Velvet'])

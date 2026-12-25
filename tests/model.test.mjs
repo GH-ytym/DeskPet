@@ -83,7 +83,8 @@ test('Three.js loads finite geometry and a usable companion rig', async () => {
   }
 
   // Only the controls used by companion.ts are mandatory; other details are free to evolve.
-  const required = ['Spine', 'Head', 'Ribbon', 'Tail0', 'Tail1', 'Tail2', 'Tail3']
-  for (const part of ['Eye', 'Lid', 'Ear', 'Arm', 'Foot']) required.push(part + 'L', part + 'R')
+  const required = ['Spine', 'Head', 'Mouth', 'Ribbon', 'Tail0', 'Tail1', 'Tail2', 'Tail3']
+  for (const part of ['Eye', 'Lid', 'Ear', 'Arm', 'Wrist', 'Foot'])
+    required.push(part + 'L', part + 'R')
   for (const name of required) assert.ok(driven.has(name), 'Missing or unweighted control: ' + name)
 })
