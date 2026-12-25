@@ -5,12 +5,59 @@ import {
   Scene,
   WebGLRenderer,
   Object3D,
+  SkinnedMesh,
+  MeshStandardMaterial,
 } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import bytes from '../../assets/thread.glb'
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 const { sin, cos, exp, PI } = Math
+
+// Blender keeps every stitch editable. Batch siblings only when their skin, bind pose,
+// transform and material match; vertex colors and joint weights stay intact.
+function prepareCoat(model: Object3D) {
+  const batches = new Map<MeshStandardMaterial, SkinnedMesh[]>()
+  model.traverse((mesh) => {
+    if (!(mesh instanceof SkinnedMesh) || !(mesh.material instanceof MeshStandardMaterial)) return
+    const parts = batches.get(mesh.material) ?? []
+    parts.push(mesh)
+    batches.set(mesh.material, parts)
+  })
+  for (const [mat, meshes] of batches) {
+    if (mat.name === 'Velvet') {
+      // The smooth custom normals already face out of the coat on both ribbon sides.
+      // Standard double-sided shading would create black spikes on the back faces.
+      mat.onBeforeCompile = (shader) => {
+        const hook = '#include <normal_fragment_begin>'
+        shader.fragmentShader = shader.fragmentShader.replace(
+          hook,
+          hook + '\nnormal *= faceDirection;',
+        )
+      }
+    }
+    const first = meshes[0]
+    if (
+      meshes.length < 2 ||
+      !meshes.every(
+        (m) =>
+          m.parent === first.parent &&
+          m.skeleton === first.skeleton &&
+          m.bindMatrix.equals(first.bindMatrix) &&
+          m.matrix.equals(first.matrix),
+      )
+    )
+      continue
+    const merged = mergeGeometries(meshes.map((m) => m.geometry))
+    if (!merged) continue
+    for (const part of meshes) {
+      part.geometry.dispose()
+      if (part !== first) part.removeFromParent()
+    }
+    first.geometry = merged
+  }
+}
 
 // The canvas is decorative. The smaller parent remains the physical hit target.
 export async function companion(host: HTMLElement) {
@@ -31,11 +78,12 @@ export async function companion(host: HTMLElement) {
     l.position.set(x, y, z)
     world.add(l)
   }
-  world.add(new HemisphereLight(0xfff8ef, 0xffd2c2, 1.44))
-  light(0xfff3e4, 1.88, -4, 6, 4)
-  light(0xffecd0, 2.45, 3, 3, -4)
-  light(0xfffaff, 0.55, 3, 1, 4)
+  world.add(new HemisphereLight(0xfff8ef, 0xfbd7d1, 1.46))
+  light(0xfff4ed, 1.77, -4, 6, 4)
+  light(0xffe4be, 2.18, 3, 3, -4)
+  light(0xfffaff, 0.68, 3, 1, 4)
   const { scene: model } = await new GLTFLoader().parseAsync(bytes.slice().buffer, '')
+  prepareCoat(model)
   world.add(model)
   const joints: Record<string, Object3D> = {}
   model.traverse((node) => {

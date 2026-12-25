@@ -18,6 +18,7 @@ delete env.ELECTRON_RUN_AS_NODE
 const proc = spawn(process.execPath, ['dist/server.cjs'], { env, windowsHide: true })
 proc.stderr.pipe(process.stderr)
 const apps = []
+const renderErrors = []
 const pause = (t) => new Promise((r) => setTimeout(r, t))
 async function launch(id) {
   const binary = process.env.PACKAGED === '1' ? resolve('release/DeskPet/DeskPet.exe') : undefined
@@ -31,7 +32,11 @@ async function launch(id) {
   app.process().stderr.on('data', (b) => console.log(id, b.toString().slice(0, 350)))
   const p = await app.firstWindow({ timeout: 12000 })
   p.setDefaultTimeout(6000)
-  p.on('pageerror', (e) => console.error('UI exception', e))
+  p.on('pageerror', (e) => renderErrors.push(e.message))
+  p.on('console', (msg) => {
+    if (/THREE.WebGLProgram: Shader Error|VALIDATE_STATUS false|INVALID_OPERATION/.test(msg.text()))
+      renderErrors.push(msg.text())
+  })
   await p.locator('#network:not(.off):not(:empty)').waitFor({ state: 'attached' })
   return p
 }
@@ -101,6 +106,7 @@ try {
   await a2.click('#focus')
   await a2.click('#remember')
   await a2.getByText('明天晚上8点面试').waitFor()
+  assert.deepEqual(renderErrors, [])
   console.log('PASS: 2 Electron windows / pairing / throw / pet / focus / delivery / diary')
 } finally {
   for (const app of apps) await app.close().catch(() => app.process().kill())
