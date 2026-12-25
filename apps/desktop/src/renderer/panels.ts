@@ -1,6 +1,6 @@
 import type { LocalState, View } from '../../../../packages/protocol/messages'
 import { landscape, icon, pet } from './art'
-import { localDate } from '../main/reminders'
+import { actionable, localDate, quickTimes } from '../main/reminders'
 export const esc = (v: string) => v.replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';')
 export const btn = (id: string, html: string, cls = 'secondary') =>
   '<button data-do="' + id + '" class="' + cls + '">' + html + '</button>'
@@ -58,7 +58,12 @@ export function panelContent(tab: number, state: PanelState) {
   function welcome() {
     if (!view && local.room)
       return (
-        '<h2>正在重新连接…</h2><p>本机数据仍然保留，恢复后自动同步。</p>' + btn('quit', '退出桌宠')
+        hero('线团正在找路。', '小窝暂时离线，连接恢复后自动同步。') +
+        '<h2>先记在这里</h2><p>你可以照常记事、查看手记和接收本机提醒。离线期间不会发送心意。</p><div class="actions">' +
+        btn('care', '记一件事', 'primary') +
+        btn('log', '查看手记') +
+        btn('quit', '退出桌宠', '') +
+        '</div>'
       )
     if (!view)
       return (
@@ -99,13 +104,7 @@ export function panelContent(tab: number, state: PanelState) {
   }
   function care() {
     const m = records().find((x) => x.id === editing)
-    const due = records().find(
-      (x) =>
-        !x.done &&
-        x.due <= Date.now() &&
-        Date.now() - x.due < 21600000 &&
-        localDate(new Date(x.due)).slice(0, 10) === localDate(new Date()).slice(0, 10),
-    )
+    const due = records().find((x) => actionable(x, Date.now()))
     const suggestion =
       due && !view && !local.focus
         ? '<div class="status">提醒：' +
@@ -120,11 +119,12 @@ export function panelContent(tab: number, state: PanelState) {
     return (
       suggestion +
       `<h2>${m ? '编辑这件事' : '有什么想记住的事？'}</h2>
- <textarea maxlength="200" id="memory" placeholder="例如：小雨下周三面试，前一天晚上 8 点提醒我">${esc(m?.text || '')}</textarea>
+ <textarea maxlength="200" aria-label="提醒内容" id="memory" placeholder="例如：小雨下周三面试，前一天晚上 8 点提醒我">${esc(m?.text || '')}</textarea>
  <div class="row">${btn('parse', icon('clock') + '本机提取时间')}${ai ? btn('model', icon('spark') + '模型提取') : ''}<small>${ai ? '可选外部模型' : '本机规则 · 无需密钥'}</small></div>
+ <div class="quick-times" role="group" aria-label="快捷选择时间">${quickTimes.map((label, i) => btn('quick:' + i, label, 'time-chip')).join('')}</div>
  <label>确认提醒时间 <input style="width:226px" id="due" type="datetime-local" value="${m ? localDate(new Date(m.due)) : ''}"></label>
  <div class="actions">${btn('save', m ? '保存修改' : '确认记下', 'primary')}${btn('log', '查看手记')}</div>
- <small>${view ? '仅本机保存，不发送提醒原文。' : '未配对时只记给自己，配对后单独管理。'} 到点只给本人建议。</small>`
+ <small>${local.room && !connected ? '离线可用 · 保存在本机，不会自动发送。' : view ? '仅本机保存，不发送提醒原文。' : '未配对时只记给自己，配对后单独管理。'} 到点只给本人建议。</small>`
     )
   }
   function diary() {

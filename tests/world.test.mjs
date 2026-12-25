@@ -65,6 +65,27 @@ test('absent pet sends a box; bad coordinates and very weak throws', () => {
   advance(w, now + 3000)
   assert.ok(w.ball.x < 0 && w.pet < 0 && !w.returnAt)
 })
+test('relative reminders use local minutes and avoid silent partial parsing', () => {
+  const at = new Date(2026, 11, 31, 23, 55)
+  for (const [text, expected] of [
+    ['十分钟后提醒我休息', '2027-01-01T00:05'],
+    ['半小时后喝水', '2027-01-01T00:25'],
+    ['两小时后收衣服', '2027-01-01T01:55'],
+    ['１ 小时后出门', '2027-01-01T00:55'],
+    ['明早九点', '2027-01-01T09:00'],
+    ['1月2日 09:00', '2027-01-02T09:00'],
+    ['明天凌晨12点', '2027-01-01T00:00'],
+    ['1小时20分钟后', '2027-01-01T01:15'],
+    ['一个半小时后', '2027-01-01T01:25'],
+    ['1小时60分钟后', ''],
+    ['1.5小时后', ''],
+    ['0分钟后', ''],
+    ['明天10分钟后', ''],
+  ])
+    assert.equal(inferDue(text, at), expected, text)
+  assert.equal(inferDue('十分钟后', new Date(+at + 57000)), '2027-01-01T00:06')
+})
+
 test('Chinese dates require time and confirm before scheduling', () => {
   const ref = new Date(2026, 11, 25, 11)
   assert.equal(inferDue('下周三面试，前一天晚上 8 点提醒我', ref), '2026-12-29T20:00')

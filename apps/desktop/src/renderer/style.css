@@ -228,6 +228,29 @@ textarea:focus {
   color: var(--rust);
   background: #f9e9d9;
 }
+.quick-times {
+  display: flex;
+  gap: 7px;
+  margin: 10px 0 7px;
+  flex-wrap: wrap;
+}
+.time-chip {
+  border-radius: 16px;
+  color: var(--green);
+  background: #edf4e9;
+  border: 1px solid #d5e4d8;
+  padding: 5px 12px;
+  font-size: 12px;
+}
+.time-chip:hover {
+  background: #dcecd9;
+}
+section > h2:first-child {
+  margin-top: 0;
+}
+.status {
+  overflow-wrap: anywhere;
+}
 .actions {
   margin: 12px 0;
   flex-wrap: wrap;

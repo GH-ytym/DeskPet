@@ -10,7 +10,7 @@ import type {
 } from '../../../../packages/protocol/messages'
 import { stageControls, practice, receive, clearGift } from './stage'
 import { icon, pet, potato } from './art'
-import { eligible, inferDue, localDate } from '../main/reminders'
+import { actionable, eligible, inferDue, quickTimes } from '../main/reminders'
 declare global {
   interface Window {
     desk: Bridge
@@ -48,6 +48,17 @@ let code = '',
   replaying = false,
   confirmLeave = false
 let inboxBusy = false
+// Unsaved drafts never leave this renderer. Clear them when the room changes.
+const drafts = new Map<string, { text: string; due: string }>()
+function captureDraft() {
+  if (tab === 1 && document.getElementById('memory'))
+    drafts.set(editing, { text: input('memory').value, due: input('due').value })
+}
+function setDue(date: string) {
+  input('due').value = date
+  captureDraft()
+}
+
 const command = (a: Action): Command => ({
   ...a,
   id: uid(),
@@ -131,6 +142,13 @@ function render() {
     records,
     escSide,
   })
+  if (tab === 1) {
+    const draft = drafts.get(editing)
+    if (draft) {
+      input('memory').value = draft.text
+      input('due').value = draft.due
+    }
+  }
   body.scrollTop = 0
 }
 async function share(luck = false, source?: Memory) {
@@ -143,15 +161,7 @@ async function share(luck = false, source?: Memory) {
     return
   }
   if (!connected) return tip('暂时不能送，请等连接恢复')
-  if (
-    source &&
-    (source.room !== view.room ||
-      source.done ||
-      local.focus ||
-      source.due > Date.now() ||
-      Date.now() - source.due >= 21600000 ||
-      localDate(new Date(source.due)).slice(0, 10) !== localDate(new Date()).slice(0, 10))
-  )
+  if (source && (source.room !== view.room || local.focus || !actionable(source, Date.now())))
     return tip('这条建议已失效，请检查手记')
   const a = command({ kind: 'send', template: luck ? 'luck' : 'sweet' })
   local.pending = a
@@ -237,19 +247,34 @@ async function action(key: string) {
     case 'edit':
       editing = arg
       return open(1)
+    case 'quick': {
+      const choice = quickTimes[Number(arg)]
+      if (choice) setDue(inferDue(choice))
+      return
+    }
     case 'parse': {
       const t = inferDue(input('memory').value)
-      input('due').value = t
+      setDue(t)
       return tip(t ? '请核对下方日期和提醒时间' : '时间还不明确，请在下方选择')
     }
     case 'model': {
       const text = input('memory').value
       if (!text || /医院|手术|复查|药|病|健康/.test(text)) return tip('请使用本机提取或手动填写')
+      const requestedRoom = local.room,
+        requestedEdit = editing,
+        requestedTime = input('due').value
       if (!confirm('只把下面这段文字发送给已配置的模型服务，是否继续？\n\n' + text)) return
       try {
         const draft = await api.extract(text)
-        if (tab === 1 && input('memory').value === text) {
-          input('due').value = draft.date
+        if (
+          tab === 1 &&
+          !panel.hidden &&
+          local.room === requestedRoom &&
+          editing === requestedEdit &&
+          input('due').value === requestedTime &&
+          input('memory').value === text
+        ) {
+          setDue(draft.date)
           tip(draft.date ? '模型候选 · 请核对时间后保存' : '模型尚不能确定日期，请手填')
         }
       } catch {
@@ -262,7 +287,9 @@ async function action(key: string) {
         due = +new Date(input('due').value)
       if (!text || !Number.isFinite(due) || due <= Date.now())
         return tip('请写下内容并选择未来的时间')
-      local.memories = local.memories.filter((x) => x.id !== editing)
+      const prior = local.memories
+      const draftId = editing
+      local.memories = prior.filter((x) => x.id !== draftId)
       local.memories.push({
         id: uid(),
         room: local.room || '',
@@ -271,8 +298,20 @@ async function action(key: string) {
         offered: false,
         done: false,
       })
-      editing = ''
-      await save()
+      const room = local.room
+      const button = body.querySelector<HTMLButtonElement>('[data-do="save"]')!
+      button.disabled = true
+      try {
+        await save()
+      } catch {
+        if (room === local.room) local.memories = prior
+        button.disabled = false
+        return
+      }
+      if (room !== local.room) return
+      drafts.delete(draftId)
+      if (editing === draftId) editing = ''
+      if (tab !== 1 || panel.hidden) return
       tip('已记在本机')
       return open(2)
     }
@@ -283,6 +322,9 @@ async function action(key: string) {
     case 'skip':
     case 'later':
       if (!m) return
+      toast.hidden = true
+      drafts.delete(m.id)
+      if (m.id === editing) editing = ''
       if (op === 'delete') local.memories = local.memories.filter((x) => x !== m)
       if (op === 'skip') m.done = true
       if (op === 'later') {
@@ -290,7 +332,6 @@ async function action(key: string) {
         m.offered = false
         tip('30 分钟后再提醒')
       }
-      toast.hidden = true
       await save()
       return render()
   }
@@ -326,12 +367,13 @@ async function onMessage(msg: ServerMessage) {
     return
   }
   if (msg.type === 'offline') {
+    if (!connected) return
     connected = false
     view = null
     code = request = notice = ''
     replaying = false
     controls()
-    if (tab === 3 || tab === 0) render()
+    if (tab === 3 || tab === 0 || (tab === 1 && local.room)) render()
     return
   }
   if (msg.type === 'sync') {
@@ -353,6 +395,7 @@ async function onMessage(msg: ServerMessage) {
         local.events = local.events.filter((e) => e.room !== old)
         local.memories = local.memories.filter((m) => m.room !== old)
       }
+      drafts.clear()
       local.room = next
       editing = ''
       await save()
@@ -390,7 +433,7 @@ async function onMessage(msg: ServerMessage) {
       }
       await deliver()
     }
-    if ((first && tab !== 1) || tab === 0 || (tab === 3 && !!view)) render()
+    if (first || tab === 0 || (tab === 3 && !!view)) render()
     return
   }
   if (msg.type === 'reply') {
@@ -449,6 +492,7 @@ async function start() {
     const k = (e.target as Element).closest('button')?.dataset.do
     if (k) void action(k)
   }
+  panel.oninput = captureDraft
   panel.onchange = (e) => {
     if ((e.target as Element).id === 'presence') {
       local.share = input('presence').checked
@@ -474,19 +518,27 @@ async function start() {
   )
   setInterval(async () => {
     if (local.focus || !visible) return
-    if (local.received?.length) {
+    if (local.received?.length && connected && view) {
       local.received = local.received.filter((g) => Date.now() + offset - g.at < 7 * 86400000)
       await deliver()
-      return
     }
-    if (Date.now() < deadline) return
+    if (inboxBusy || Date.now() < deadline || (!toast.hidden && toast.classList.contains('due')))
+      return
     const due = eligible(records(), local.room || '', false, Date.now())
     if (!due) return
     due.offered = true
-    await save()
-    if (!local.focus) {
+    try {
+      await save()
+    } catch {
+      due.offered = false
+      return
+    }
+    if (!local.focus && visible && records().includes(due)) {
       tip('有件记挂的事 · 点这里看看', true)
-      if (tab === 1 && !input('memory').value) render()
+      if (tab === 1 && !panel.hidden && !input('memory').value) render()
+    } else if (records().includes(due)) {
+      due.offered = false
+      await save()
     }
   }, 1000)
 }
