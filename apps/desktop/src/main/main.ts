@@ -134,7 +134,18 @@ let arrange: (s: number) => void
 function connect() {
   if (quitting) return
   const ws = (socket = new WebSocket(endpoint, { maxPayload: 1024 * 1024, handshakeTimeout: 7000 }))
-  ws.on('error', () => ws.terminate())
+  let reason = '连接中断，正在重试。请检查服务地址与网络。'
+  ws.on('error', (err: NodeJS.ErrnoException) => {
+    const code = err.code || ''
+    if (['ENOTFOUND', 'EAI_AGAIN'].includes(code)) reason = '找不到主机，请核对域名或网络。'
+    else if (/CERT|TLS|SSL/.test(code)) reason = '无法验证安全连接，请检查证书、域名与系统时间。'
+    else if (code === 'ECONNREFUSED') reason = '主机未接受连接，请确认服务已启动、端口正确。'
+    else if (/timed out/i.test(err.message) || code === 'ETIMEDOUT')
+      reason = '连接超时，请检查网络与防火墙是否允许访问。'
+    else if (/Unexpected server response/.test(err.message))
+      reason = '服务未接受 WebSocket 连接，请核对 /world 路径与代理设置。'
+    ws.terminate()
+  })
   ws.on('open', () => {
     lastMessage = performance.now()
     transmit({ kind: 'hello', name: local.name, token })
@@ -174,7 +185,10 @@ function connect() {
   ws.on('close', (code) => {
     if (ws !== socket || quitting) return
     ready = false
-    publish({ type: 'offline' })
+    publish({
+      type: 'offline',
+      reason: code === 4001 ? '档案已在另一窗口打开，请退出重复实例。' : reason,
+    })
     if (code === 4001) {
       publish({ type: 'note', text: '档案已在另一窗口打开' })
       return
@@ -252,6 +266,13 @@ async function start() {
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: '打开咫尺 · ' + profile, click: show },
+      {
+        label: '用键盘打开咫尺',
+        click: () => {
+          win.showInactive()
+          win.webContents.send('panel', 'keyboard')
+        },
+      },
       { label: '专注 / 结束专注', click: () => win.webContents.send('panel', 'focus') },
       { label: '隐藏桌宠', click: () => win.hide() },
       { type: 'separator' },
@@ -314,8 +335,41 @@ async function start() {
       return null
     }
   })
+  // Bound the bitmap before decoding; never accept a path or publish raw renderer bytes.
+  ipcMain.handle('export-postcard', async (_, bytes: Uint8Array, scope: string) => {
+    if (
+      !(bytes instanceof Uint8Array) ||
+      bytes.length < 32 ||
+      bytes.length > 5_000_000 ||
+      scope !== (local.room || '')
+    )
+      return false
+    const png = Buffer.from(bytes)
+    if (
+      png.subarray(0, 16).toString('hex') !== '89504e470d0a1a0a0000000d49484452' ||
+      png.readUInt32BE(16) !== 1200 ||
+      png.readUInt32BE(20) !== 800
+    )
+      return false
+    const image = nativeImage.createFromBuffer(png)
+    if (image.isEmpty()) return false
+    const result = await dialog.showSaveDialog(win, {
+      title: '保存近七天的明信片',
+      defaultPath: '咫尺-七日明信片.png',
+      filters: [{ name: 'PNG 图片', extensions: ['png'] }],
+    })
+    if (
+      result.canceled ||
+      !result.filePath ||
+      !/\.png$/i.test(result.filePath) ||
+      scope !== (local.room || '')
+    )
+      return false
+    await writeFile(result.filePath, image.toPNG())
+    return true
+  })
   ipcMain.handle('export-diary', async () => {
-    // The renderer never chooses a path and never passes arbitrary content to the filesystem.
+    // Diary export uses only the main process's filtered local rows.
     const scope = local.room || ''
     const rows = local.events
       .filter((e) => e.room === scope)

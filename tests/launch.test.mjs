@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs'
 import { once } from 'node:events'
 import { createServer } from 'node:net'
-import { fork } from 'node:child_process'
+import { fork, spawnSync } from 'node:child_process'
 import {
   clientEnvironment,
   interfaces,
@@ -112,6 +112,74 @@ function tempDir(t) {
   t.after(() => rmSync(path, { recursive: true, force: true, maxRetries: 3 }))
   return path
 }
+
+// The launcher sets process.exitCode and signal handlers; isolate it in a
+// subprocess and replace only spawn, so these tests never open Electron.
+function simulateTrial(scenario) {
+  const fixture = `
+    import children from 'node:child_process'
+    import { EventEmitter } from 'node:events'
+    import { syncBuiltinESMExports } from 'node:module'
+    import { setImmediate } from 'node:timers/promises'
+    const workers = []
+    children.spawn = () => {
+      const n = workers.length, worker = new EventEmitter()
+      workers.push(worker)
+      worker.kill = () => console.log('kill:' + n)
+      console.log('spawn:' + n)
+      return worker
+    }
+    syncBuiltinESMExports()
+    process.argv[2] = '--pair'
+    await import('./scripts/launch.mjs')
+    const [server] = workers
+    if (process.env.SCENARIO === 'locked') {
+      server.emit('exit', 73)
+    } else {
+      server.emit('message', 'ready')
+      await setImmediate()
+      const [, a, b] = workers
+      if (process.env.SCENARIO === 'service') server.emit('exit', 1)
+      else {
+        a.emit('exit', 9)
+        console.log('last-window-exits')
+        b.emit('exit', 0)
+      }
+    }
+  `
+  const result = spawnSync(process.execPath, ['--input-type=module', '--eval', fixture], {
+    env: { ELECTRON_RUN_AS_NODE: '1', SCENARIO: scenario },
+    windowsHide: true,
+    encoding: 'utf8',
+    timeout: 5000,
+  })
+  if (result.error) throw result.error
+  return result
+}
+
+test('Trial preserves a healthy window and its server after a peer crash', () => {
+  const { status, stdout, stderr } = simulateTrial('client')
+  assert.equal(status, 9, stderr)
+  assert.match(stderr, /桌宠异常退出（9）。另一窗口仍可使用/)
+  assert.deepEqual(stdout.match(/spawn:\d|kill:\d|last-window-exits/g), [
+    'spawn:0',
+    'spawn:1',
+    'spawn:2',
+    'last-window-exits',
+    'kill:0',
+  ])
+})
+
+test('a locked directory prevents client startup; a running service failure still stops both clients', () => {
+  const locked = simulateTrial('locked')
+  assert.equal(locked.status, 73, locked.stderr)
+  assert.match(locked.stderr, /数据目录已被另一咫尺服务使用/)
+  assert.doesNotMatch(locked.stderr, /端口.*是否被占用/)
+  assert.doesNotMatch(locked.stdout, /spawn:1/)
+  const failed = simulateTrial('service')
+  assert.equal(failed.status, 1, failed.stderr)
+  assert.deepEqual(failed.stdout.match(/kill:\d/g), ['kill:1', 'kill:2', 'kill:0'])
+})
 
 test(
   'local service signals ownership only after binding and exits with its launcher',

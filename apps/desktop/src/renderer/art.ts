@@ -1,6 +1,8 @@
 export const pet = '<i class="portrait" aria-hidden="true"></i>'
 export const icons: Record<string, string> = {
   home: 'M3 10 12 3l9 7v10H3z M9 20v-7h6v7',
+  mail: 'M3 5h18v14H3z M3 6l9 7 9-7',
+  lock: 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3',
   heart: 'M12 20 4 12C-2 5 7 1 12 7c5-6 14-2 8 5Z',
   book: 'M5 3h14v18H5z M8 3v18 M11 9h5 M11 13h3',
   moon: 'M20 15A9 9 0 0 1 9 3a9.3 9.3 0 1 0 11 12Z',
@@ -17,22 +19,12 @@ export const icons: Record<string, string> = {
   spark: 'M12 2Q12 12 22 12Q12 12 12 22Q12 12 2 12Q12 12 12 2Z',
 }
 export const icon = (name: string) =>
-  '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="' +
+  '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="' +
   icons[name] +
   '"/></svg>'
 export function potato(large = true, cut = 0, plated = false) {
   return `<i class="yam" style="background-position-x:${plated ? '0%' : large ? '100%' : '50%'};background-position-y:50%;rotate:${cut ? 6 : 0}deg"></i>`
 }
-export const landscape = `<svg viewBox="0 0 500 148" preserveAspectRatio="none" class="meadow">
-<circle cx="400" cy="55" r="34" fill="#ffca72"/>
-<path fill="#fff9e4" d="M286 51q3-14 19-12q8-23 29-9q10 1 11 12q14-2 16 9ZM420 71q2-10 15-10q8-18 26-7q8 0 8 10l10 7Z"/>
-<path d="M0 125Q86 73 206 111T422 85Q480 64 500 89V148H0Z" fill="#cdd8b8"/>
-<path d="M0 112Q99 85 207 125T425 105Q464 87 500 100V148H0Z" fill="#8eaf8e"/>
-<g fill="#486f5c"><path d="M405 127l22-64 21 64H392l-10-41-16 41h-23l-11-29-10 29M461 134l15-53 19 53M18 135l9-25 9 25"/></g>
-<path d="M0 132Q110 117 233 137T500 121V150H0Z" fill="#638f77"/>
-<path d="M244 43q7 0 9 6q3-8 9-9M278 22q5 1 6 5q2-6 6-6" stroke="#7a9484" stroke-width="2" fill="none"/>
-</svg>`
-
 export const parcel = '<i class="box"></i><i class="box lid"></i>'
 export const portion = (large: boolean, cut: number, luck: boolean) =>
   '<i class="portion' +

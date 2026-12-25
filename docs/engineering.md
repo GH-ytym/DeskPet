@@ -13,7 +13,14 @@
 | apps/desktop/src/main/reminders.ts | 无网络的自然语言时间、事件日和时区、敏感词、静默窗与提醒资格判断 |
 | apps/desktop/src/preload/desktop-bridge.ts | 仅暴露固定操作，不暴露 Node 或任意 IPC |
 | apps/desktop/src/renderer/main.ts | 按钮动作、配对界面状态、可靠收件与备忘调度 |
-| apps/desktop/src/renderer/panels.ts | 小窝、关怀、手记和配对的视图模板，动态文本转义 |
+| apps/desktop/src/renderer/panels.ts、panel-elements.ts | 关怀、手记和页面分发；动态文本转义、控件、日期与状态文案 |
+| apps/desktop/src/renderer/panel-host.ts、panels.css | 页签键盘导航、焦点与滚动恢复；面板布局、窄屏和组件外观 |
+| apps/desktop/src/renderer/home-panel.ts、meadow.ts | 小窝入口状态与三时段矢量场景 |
+| apps/desktop/src/renderer/connection-panel.ts | 邀请、申请、校验词与连接诊断视图 |
+| apps/desktop/src/renderer/diary-summary.ts、postcard.ts、postcard-preview.ts | 本地日历窗口和时段、纯统计绘图、预览与保存生命周期 |
+| apps/server/src/instance-lock.ts | 同数据目录的独占运行保护，先于世界数据库的读写 |
+| scripts/design-board.mjs、tests/layout.preview.mjs | SVG 设计板导出和 Edge 窗口回归 |
+| tests/diary-summary.test.mjs、pairing-words.test.mjs、server-instance.test.mjs | 跨年日历窗口、配对隐私和进程互斥 |
 | apps/desktop/src/renderer/care-form.ts | 单条草稿和选区预览、模型请求、本机核对和候选过时检测 |
 | apps/desktop/src/renderer/delivery-scene.ts | 送出与接收分层、礼盒和本机揭晓时钟、空闲短剧 |
 | apps/desktop/src/renderer/world-clock.ts | 共享世界时间与本机提醒分离，低延迟采样和单调推进 |
@@ -38,12 +45,12 @@
 
 ## 可见性与恢复
 
-1. 每档案生成独立随机设备凭证，主进程管理连接。服务端只保留凭证摘要。邀请码 5 分钟有效，申请后由发起者批准。邀请码在进程内，重启后需重新邀请。档案名和配对昵称不是登录密码。
+1. 每档案生成独立随机设备凭证，主进程管理连接。服务端只保留凭证摘要。邀请码 5 分钟有效，加入申请产生两端一致的中文校验词（request / note 可选字段 checkWords），不保存到数据库，不可作为批准凭证。由发起者核对后按请求 ID 批准，同名另勾选。邀请码在进程内，重启后需重新邀请。档案名和配对昵称不是登录密码。
 2. 房间 A 的横坐标是 [-1,0)，B 是 [0,1]，高度以舞台高度为单位。抛球提交位置和速度，服务端校验后给出时间线；单岸宽度相当于三个逻辑高度，两端使用同一个宽高比投影。取松手前约 80 ms 的有效指针样本做最小二乘估速；停顿与异常时间戳不用于甩动。建立连接以服务端快照初始化世界时间，随后主进程实测 RTT，渲染层从最近 18 秒取低延迟样本，以不超过 8% 的速度差调整单调时钟。重连重建锚点；不使用民用时钟计算飞行进度。落地滚动时可点停。宠物航程内不开放重复操作。只有一侧有实际宠物操作权。
 3. 两侧都能发礼物。服务端优先检查相同命令回执；同一事务内确定大小两半、是否随宠物、提交快照及回执。可携带时收球出发，否则发食盒；不会因为对方在忙而更改运输。满 3 分钟的空访按服务端时间归家。
 4. 服务端收件投影只给收件者。客户端先保存有效收件，再回传幂等接管确认；专注和阅读结果不广播。已提交但回包丢失的发送短时用原请求 ID 重试。恢复读当前快照，不重放过时抛球。
 5. 局部对象以 JSON 快照保存在 SQLite，每个房间单写；设备、房间和回执不以真实家庭信息作标识。明文共享数据对服务端可见，不是端到端加密。私有备忘在本机，只有本人确认的模板进入发件链路。
-6. 本版针对少量测试房间，定时扫描房间并结算，未做大规模分片、账号恢复、全网防滥用或多设备成员。正式部署前需做负载、权限、持久备份与证书运维检查。
+6. 单进程使用独立的 instance-lock.sqlite 独占事务，同目录竞争在迁移前退出（73），进程退出时由系统释放。不是分布式锁，不跨主机共享数据库。单窗异常不会终止 Trial 的另一窗；服务退出仍停止本次会话，避免重连到未知进程。本版针对少量测试房间，定时扫描房间并结算，未做大规模分片、账号恢复、全网防滥用或多设备成员。正式部署前需做负载、权限、持久备份与证书运维检查。
 
 ## 本地生命周期
 

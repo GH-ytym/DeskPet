@@ -2,7 +2,13 @@ import { expireMoments, recordMoment } from './moments'
 import { clearMoment, playMoment } from './moment-scene'
 import { pruneInbox, takePlate } from './inbox'
 import { WorldClock } from './world-clock'
-import { btn, esc, panelContent } from './panels'
+import { previewCard, saveCard, dismissCard } from './postcard-preview'
+import { landscapePhase } from './diary-summary'
+import { tapPass } from './stage-motion'
+import { side } from '../../../../packages/world/simulation'
+import { esc } from './panel-elements'
+import { tabDestination, updatePanel, resetPanel } from './panel-host'
+import { panelContent } from './panels'
 import type { Bridge } from '../preload/desktop-bridge'
 import type {
   Action,
@@ -34,12 +40,6 @@ const api = window.desk,
   el = (id: string) => document.getElementById(id)!
 const input = (id: string) => el(id) as HTMLInputElement
 const uid = () => crypto.randomUUID()
-const tabs = [
-  ['home', '小窝'],
-  ['heart', '关怀'],
-  ['book', '生活手记'],
-  ['link', '连接'],
-]
 const panel = el('panel'),
   body = el('body'),
   toast = el('toast')
@@ -55,6 +55,12 @@ let code = '',
   request = '',
   guest = '',
   notice = '',
+  checkWords = '',
+  failure = '',
+  joinDraft = '',
+  nameDraft: string | undefined,
+  keyboard = false,
+  diaryDay = '',
   editing = '',
   deadline = 0,
   toastTimer = 0,
@@ -184,13 +190,15 @@ function controls() {
   el('remember').toggleAttribute('data-warm', !local.focus && !!local.received?.length)
   el('share').innerHTML =
     potato() +
+    '<span>' +
     (local.pending
       ? '正在确认…'
       : view
-        ? '大的给 ' + esc(view.partner.slice(0, 8))
+        ? '大的给 ' + esc(view.partner)
         : local.room
           ? '暂时离线'
-          : '试着分一下')
+          : '试着分一下') +
+    '</span>'
   el('share').title = view ? '点击立即把大的一半送给 ' + view.partner : '仅本机预览'
   if (view && !local.pending)
     el('share').dataset.preview = '大的给 ' + view.partner + '，小的留在这里'
@@ -201,13 +209,21 @@ function controls() {
 function escSide() {
   return view?.side === 0 ? '左岸' : '右岸'
 }
+function clearPairing() {
+  code = request = notice = guest = checkWords = joinDraft = ''
+  expires = 0
+}
 function open(n: number) {
+  dismissCard()
+  if (panel.hidden) resetPanel()
   panel.hidden = false
   tab = n
   confirmLeave = false
   render()
 }
 function close() {
+  dismissCard()
+  keyboard = false
   panel.hidden = true
   api.edit(false)
 }
@@ -215,11 +231,11 @@ const records = () =>
   local.memories.filter((m) => m.room === (local.room || '')).sort((a, b) => a.due - b.due)
 function render() {
   if (panel.hidden) return
-  api.edit(tab === 1 || tab === 3)
-  document.querySelector('nav')!.innerHTML = tabs
-    .map(([i, label], n) => btn('tab:' + n, icon(i) + label, n === tab ? 'selected' : ''))
-    .join('')
-  body.innerHTML = panelContent(tab, {
+  api.edit(keyboard || tab === 1 || tab === 3)
+  if (tab === 2) diaryDay = dayKey(Date.now())
+  const markup = panelContent(tab, {
+    failure,
+    checkWords,
     local,
     view,
     connected,
@@ -238,12 +254,24 @@ function render() {
     records,
     escSide,
   })
-  if (tab === 1) restoreForm(drafts.get(editing))
-  if (tab === 3) {
-    countdown()
-    latencyLabel()
-  }
-  body.scrollTop = 0
+  updatePanel(tab, markup, editing, () => {
+    if (tab === 1) restoreForm(drafts.get(editing))
+    if (tab === 3) {
+      const verify = document.getElementById('verified') as HTMLInputElement | null
+      if (verify) {
+        const button = body.querySelector<HTMLButtonElement>('[data-do="approve"]')!
+        button.disabled = true
+        verify.onchange = () => {
+          button.disabled = !verify.checked
+        }
+      }
+      if (document.getElementById('join')) input('join').value = joinDraft
+      if (document.getElementById('name') && nameDraft !== undefined && !input('name').readOnly)
+        input('name').value = nameDraft
+      countdown()
+      latencyLabel()
+    }
+  })
 }
 function countdown() {
   const slot = document.getElementById('expires')
@@ -303,7 +331,7 @@ async function focus() {
   await save()
   if (!local.focus) {
     await deliver()
-    if (!panel.hidden && tab === 1) render()
+    if (!panel.hidden) render()
   }
 }
 async function action(key: string) {
@@ -311,6 +339,35 @@ async function action(key: string) {
   const m = records().find((x) => x.id === arg)
   if (m && local.pending && local.source === m.id) return tip('正在确认这份心意，请稍后修改')
   switch (op) {
+    case 'postcard':
+      if (week && tab === 2) {
+        keyboard = true
+        api.edit(true)
+        return previewCard(local)
+      }
+      return
+    case 'card-save':
+      return saveCard(local.room || '')
+    case 'card-close':
+      return dismissCard()
+    case 'end-focus':
+      if (local.focus) await focus()
+      return
+    case 'send':
+      if (view) return share()
+      return
+    case 'pass':
+      if (
+        !view ||
+        !connected ||
+        view.world.ball.at ||
+        view.world.trip ||
+        side(view.world.pet) !== view.side ||
+        side(view.world.ball.x) !== view.side
+      )
+        return tip('等线团和球回到这边再传吧')
+      api.submit(command(tapPass(view.side, view.world.ball.x)))
+      return close()
     case 'wish':
       return wish()
     case 'preview-moment':
@@ -363,6 +420,7 @@ async function action(key: string) {
       }
       return
     case 'tab':
+      if (+arg === tab) return
       editing = ''
       return open(+arg)
     case 'fold':
@@ -380,25 +438,52 @@ async function action(key: string) {
       api.submit(command({ kind: 'home' }))
       return close()
     case 'name':
-      if (input('name').value.trim() && input('name').value.trim() !== local.name) {
-        local.name = input('name').value.trim()
-        code = request = notice = ''
-        await save()
+      if (!input('name').value.trim()) return tip('请填写昵称')
+      if (input('name').value.trim() !== local.name) {
+        const previous = local.name
+        local.name = input('name')
+          .value.trim()
+          .replace(/[\p{Cc}\p{Bidi_Control}]/gu, '')
+          .trim()
+        if (!local.name) {
+          local.name = previous
+          return tip('请填写有效昵称')
+        }
+        clearPairing()
+        try {
+          await save()
+        } catch {
+          local.name = previous
+          return
+        }
+        nameDraft = undefined
         tip('昵称已保存')
       }
       return
     case 'copy':
-      await navigator.clipboard.writeText(code)
+      if (!code || clock.read() >= expires) return tip('邀请码已过期，请取消后重新生成')
+      try {
+        await navigator.clipboard.writeText(code)
+      } catch {
+        return tip('无法复制，请手动选择邀请码')
+      }
       return tip('邀请码已复制')
     case 'invite':
     case 'cancel':
+      if (op === 'invite' && input('name').value.trim() !== local.name)
+        return tip('请先保存修改后的昵称')
       api.submit(command({ kind: op }))
-      code = request = notice = ''
+      clearPairing()
       return render()
     case 'join':
-      api.submit(command({ kind: 'join', code: input('join').value.trim() }))
+      if (input('name').value.trim() !== local.name) return tip('请先保存修改后的昵称')
+      if (!/^\d{8}$/.test(joinDraft)) return tip('请输入 8 位数字邀请码')
+      api.submit(command({ kind: 'join', code: joinDraft }))
       return
     case 'approve':
+      if (guest === local.name && !input('verified')?.checked)
+        return tip('昵称相同，请先与对方核对')
+      if (code && clock.read() >= expires) return tip('邀请已过期，请重新生成')
       api.submit(command({ kind: 'approve', request }))
       return
     case 'leave':
@@ -557,11 +642,15 @@ async function onMessage(msg: ServerMessage, receivedAt: number) {
     return
   }
   if (msg.type === 'offline') {
-    if (!connected) return
+    failure = msg.reason || ''
+    if (!connected) {
+      if (tab === 3) render()
+      return
+    }
     connected = false
     resetMoment()
     view = null
-    code = request = notice = ''
+    clearPairing()
     replaying = false
     controls()
     if (tab === 3 || tab === 0 || (tab === 1 && local.room)) render()
@@ -573,9 +662,12 @@ async function onMessage(msg: ServerMessage, receivedAt: number) {
       first = !connected
     if (first) clock.reset(msg.now, receivedAt)
     connected = true
+    failure = ''
     view = msg.view
     if (old !== next) {
-      code = request = notice = ''
+      dismissCard()
+      nameDraft = undefined
+      clearPairing()
       clearGift()
       resetMoment()
       lastWish = -Infinity
@@ -605,7 +697,7 @@ async function onMessage(msg: ServerMessage, receivedAt: number) {
       local.room = next
       editing = ''
       await save()
-      if (!panel.hidden) open(next ? 0 : 3)
+      if (!panel.hidden) open(!next && tab === 3 ? 3 : 0)
     }
     controls()
     if (view) {
@@ -676,13 +768,17 @@ async function onMessage(msg: ServerMessage, receivedAt: number) {
     notice = ''
   }
   if (msg.type === 'request') {
+    checkWords = msg.checkWords || ''
     request = msg.request
     guest = msg.name
   }
   if (msg.type === 'note') {
-    if (msg.text.startsWith('等 ')) notice = msg.text
-    else {
-      request = notice = code = ''
+    if (msg.text.startsWith('等 ')) {
+      notice = msg.text
+      checkWords = msg.checkWords || ''
+      joinDraft = ''
+    } else {
+      clearPairing()
       tip(msg.text)
     }
   }
@@ -729,11 +825,36 @@ async function start() {
   }
   el('remember').onclick = () => open(2)
   el('focus').onclick = focus
+  let tilePress: { x: number; y: number; room?: string } | undefined
+  panel.onpointerdown = (e) => {
+    tilePress = (e.target as Element).closest('[data-do="send"]')
+      ? { x: e.clientX, y: e.clientY, room: view?.room }
+      : undefined
+  }
+  panel.onpointercancel = () => {
+    tilePress = undefined
+  }
   panel.onclick = (e) => {
     const k = (e.target as Element).closest('button')?.dataset.do
+    if (
+      k === 'send' &&
+      e.detail > 0 &&
+      (!tilePress ||
+        tilePress.room !== view?.room ||
+        Math.hypot(e.clientX - tilePress.x, e.clientY - tilePress.y) > 9)
+    )
+      return
+    tilePress = undefined
     if (k) void action(k)
   }
   panel.oninput = (e) => {
+    const field = e.target as HTMLInputElement
+    if (field.id === 'name') nameDraft = field.value
+    if (field.id === 'join') {
+      const value = field.value.normalize('NFKC').replace(/[\s-]/g, '')
+      if (value !== field.value) field.value = value
+      joinDraft = value
+    }
     if (tab === 1) {
       const id = (e.target as Element).id
       if (id === 'memory') el('candidate').textContent = ''
@@ -748,9 +869,27 @@ async function start() {
     }
   }
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') close()
+    if (panel.hidden || e.isComposing || document.querySelector('dialog[open]')) return
+    if (e.key === 'Escape') return close()
+    if (e.key === 'Enter' && (e.target as HTMLElement).id === 'join') {
+      e.preventDefault()
+      void action('join')
+      return
+    }
+    if (e.key === 'Tab') keyboard = true
+    const next = tabDestination(e, tab)
+    if (next === undefined) return
+    e.preventDefault()
+    keyboard = true
+    void action('tab:' + next)
+    el('tab-' + next).focus()
   })
-  api.onPanel((v) => (v === 'focus' ? void focus() : open(0)))
+  api.onPanel((v) => {
+    if (v === 'focus') return void focus()
+    keyboard = v === 'keyboard'
+    open(0)
+    if (keyboard) el('tab-0').focus()
+  })
   api.visible((v) => {
     visible = v
     if (!visible) {
@@ -784,6 +923,13 @@ async function start() {
   )
   setInterval(() => {
     countdown()
+    if (
+      tab === 0 &&
+      !panel.hidden &&
+      body.querySelector<HTMLElement>('.hero')?.dataset.phase !== landscapePhase()
+    )
+      render()
+    if (tab === 2 && !panel.hidden && diaryDay !== dayKey(Date.now())) render()
     if (checkingReminder) return
     checkingReminder = true
     void tick()

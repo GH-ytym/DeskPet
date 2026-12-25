@@ -18,8 +18,16 @@
         <div id="brand"></div>
         <span id="network"></span><button id="collapse" title="收起到桌角"></button>
       </header>
-      <nav></nav>
-      <section id="body"></section>
+      <nav role="tablist" aria-label="小窝导航"></nav>
+      <section id="body" role="tabpanel" tabindex="0"></section>
+      <dialog id="postcard" aria-label="七日明信片预览">
+        <img alt="明信片预览" />
+        <div class="line-footer">
+          <button data-do="card-close">返回</button>
+          <button class="primary" data-do="card-save">保存 PNG</button>
+        </div>
+        <small role="status">仅含七日收发统计，不含昵称、备忘和星轨。</small>
+      </dialog>
     </main>
     <div id="stage">
       <div id="nest"></div>
@@ -29,7 +37,7 @@
       <div id="cargo"></div>
       <div id="crumb"></div>
       <div role="status" aria-live="polite" id="toast" hidden></div>
-      <div id="toolbar">
+      <div id="toolbar" role="group" aria-label="桌角快捷操作">
         <button id="house" title="打开咫尺"></button><button id="share"></button
         ><button
           id="wish"

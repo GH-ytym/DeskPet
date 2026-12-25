@@ -49,6 +49,7 @@ function populate(base, runtime) {
   const assets = [
     'index.html',
     'style.css',
+    'panels.css',
     'stage.css',
     'moment-scene.css',
     'main.cjs',

@@ -30,11 +30,11 @@ export type View = {
 export type ServerMessage =
   | { type: 'sync'; now: number; view: View | null }
   | { type: 'code'; code: string; until: number }
-  | { type: 'request'; name: string; request: string }
-  | { type: 'note'; text: string }
+  | { type: 'request'; name: string; request: string; checkWords?: string }
+  | { type: 'note'; text: string; checkWords?: string }
   | { type: 'reply'; id: string; error?: string }
   | { type: 'pong'; sent: number; now: number; rtt?: number }
-  | { type: 'offline' }
+  | { type: 'offline'; reason?: string }
 export type Memory = {
   id: string
   text: string

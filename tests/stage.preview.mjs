@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 
 const dir = resolve('.data/stage-' + Date.now())
 mkdirSync(dir, { recursive: true })
-for (const name of ['index.html', 'style.css', 'stage.css', 'moment-scene.css']) {
+for (const name of ['index.html', 'style.css', 'panels.css', 'stage.css', 'moment-scene.css']) {
   cpSync('apps/desktop/src/renderer/' + name, dir + '/' + name)
 }
 cpSync('apps/desktop/assets/atlas', dir + '/atlas', { recursive: true })

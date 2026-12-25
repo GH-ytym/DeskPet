@@ -3,6 +3,7 @@ import { createHash, randomInt, randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { WebSocket, WebSocketServer } from 'ws'
+import { acquireInstanceLock } from './instance-lock'
 import { Store, type Room } from './storage'
 import { expiresAt, publicMoment, Wishes } from './moments'
 import {
@@ -17,7 +18,17 @@ import type { Command, ServerMessage } from '../../../packages/protocol/messages
 
 const dir = resolve(process.env.DATA_DIR || '.data')
 mkdirSync(dir, { recursive: true })
+// Claim the directory before either migrations or startup timeline settlement.
+const instanceLock = acquireInstanceLock(dir)
+if (!instanceLock) {
+  console.error('此数据目录已有咫尺服务运行，请先从托盘退出原服务。更换端口不能共用同一数据目录。')
+  process.exit(73)
+}
 const store = new Store(resolve(dir, 'world.sqlite'))
+process.once('exit', () => {
+  store.db.close()
+  instanceLock.close()
+})
 const wishes = new Wishes()
 const server = createServer((req, res) => {
   res.statusCode = req.url === '/health' ? 200 : 404
@@ -98,6 +109,26 @@ function broadcast(r: Room) {
     if (c) sync(c, r)
   }
 }
+
+// Two disjoint lists keep the words short, distinct and easy to read aloud.
+// These are a visual cross-check only, never an approval credential.
+const firstWords = `松果 栗子 花生 核桃 杏仁 桂圆 葡萄 苹果
+柚子 菠萝 草莓 荔枝 橙子 桃子 柠檬 椰子
+布丁 饼干 奶糖 果冻 面包 蛋糕 米糕 奶酪
+桃花 茉莉 莲花 牡丹 竹叶 枫叶 麦穗 樱花
+小熊 兔子 海豚 狐狸 小猫 松鼠 麋鹿 企鹅
+蝴蝶 蜜蜂 燕子 海鸥 小鸭 麻雀 金鱼 熊猫
+气球 风筝 灯笼 风铃 铃铛 雨伞 星星 月牙
+牛奶 豆浆 奶茶 果汁 棉花 蜂蜜 汤圆 饭团`.split(/\s+/)
+const secondWords = `云朵 彩虹 雪花 晚霞 晴空 晨光 夕阳 星空
+山谷 森林 草原 湖泊 溪流 沙滩 海岛 绿洲
+花园 河边 竹林 草地 树屋 木桥 灯塔 风车
+公园 广场 小镇 校园 书店 茶馆 车站 码头
+火车 帆船 城堡 飞机 雪山 田野 春风 秋雨
+信封 邮票 画笔 铅笔 积木 秋千 滑梯 木马
+贝壳 珍珠 蓝天 白帆 萤火 海浪 烟花 烛光
+丝带 水晶 窗台 小屋 落叶 路灯 钢琴 吉他`.split(/\s+/)
+
 function pair(c: Client, a: Command, ip: string) {
   if (a.kind === 'cancel') {
     cancel(c)
@@ -127,10 +158,13 @@ function pair(c: Client, a: Command, ip: string) {
       inv && inv.until > Date.now() && inv.owner.key !== c.key && current(inv.owner) && !inv.guest,
       '配对码无效或已使用',
     )
+    const checkWords =
+      firstWords[randomInt(firstWords.length)] + ' · ' + secondWords[randomInt(secondWords.length)]
     cancel(c)
     inv.guest = c
-    say(inv.owner, { type: 'request', name: c.name, request: inv.request })
-    return note(c, '等 ' + inv.owner.name + ' 确认配对')
+    // Keep the words local to this join: no invite, room, log or receipt retains them.
+    say(inv.owner, { type: 'request', name: c.name, request: inv.request, checkWords })
+    return say(c, { type: 'note', text: '等 ' + inv.owner.name + ' 确认配对', checkWords })
   }
   if (a.kind === 'approve') {
     const inv = [...invites.values()].find((v) => v.owner === c && v.request === a.request)

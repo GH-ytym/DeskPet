@@ -12,7 +12,7 @@ const bundle = (file, out, platform = 'node', format = 'cjs') =>
     outfile: 'dist/' + out,
     external: ['electron'],
     target: 'es2022',
-    loader: { '.glb': 'binary' },
+    loader: { '.glb': 'binary', '.png': 'dataurl' },
   })
 await Promise.all([
   bundle('apps/server/src/main', 'server.cjs'),
@@ -20,7 +20,7 @@ await Promise.all([
   bundle(desktop + 'preload/desktop-bridge', 'preload.cjs'),
   bundle(desktop + 'renderer/main', 'renderer.js', 'browser', 'iife'),
 ])
-for (const filename of ['index.html', 'style.css', 'stage.css', 'moment-scene.css'])
+for (const filename of ['index.html', 'style.css', 'panels.css', 'stage.css', 'moment-scene.css'])
   copyFileSync(desktop + 'renderer/' + filename, 'dist/' + filename)
 cpSync('apps/desktop/assets/atlas', 'dist/atlas', { recursive: true })
 const img = readFileSync('apps/desktop/assets/thread.svg', 'utf8').replace(

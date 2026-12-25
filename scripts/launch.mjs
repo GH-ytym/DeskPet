@@ -20,10 +20,10 @@ function stop() {
   for (const p of clients) p.kill()
   server?.kill()
 }
-function fail(error) {
+function fail(error, code = 1) {
   if (stopping) return
   console.error('咫尺：' + error.message)
-  process.exitCode = 1
+  process.exitCode = code
   stop()
 }
 process.once('SIGINT', stop)
@@ -69,6 +69,7 @@ function startServer(host, port) {
     windowsHide: true,
   })
   return new Promise((resolve, reject) => {
+    let ready = false
     const timer = setTimeout(() => reject(Error('启动服务超时，请检查数据库和端口。')), 10000)
     const finish = (error) => {
       clearTimeout(timer)
@@ -76,11 +77,19 @@ function startServer(host, port) {
       else resolve()
     }
     server.once('error', finish)
-    server.once('message', (msg) => finish(msg === 'ready' ? null : Error('服务未就绪。')))
-    server.once('exit', () => {
-      const error = Error('服务已退出，请检查数据库、网卡或端口 ' + port + ' 是否被占用。')
+    server.once('message', (msg) => {
+      ready = msg === 'ready'
+      finish(ready ? null : Error('服务未就绪。'))
+    })
+    server.once('exit', (code) => {
+      const locked = !ready && code === 73
+      const error = Error(
+        locked
+          ? '数据目录已被另一咫尺服务使用。请先从托盘退出原服务，更换端口无法解决。'
+          : '服务已退出，请检查数据库、网卡或端口 ' + port + ' 是否被占用。',
+      )
       finish(error)
-      fail(error)
+      fail(error, locked ? 73 : 1)
     })
   })
 }
@@ -100,12 +109,19 @@ async function run() {
     if (plan.trusted) args.push('--trusted-lan')
     const p = spawn(electron, [...(packaged ? [] : ['.']), ...args], { stdio: 'inherit', env })
     clients.add(p)
-    p.once('error', fail)
-    p.once('exit', (code) => {
-      clients.delete(p)
-      if (code) fail(Error('桌宠异常退出（' + code + '）。'))
+    // A failed Trial seat must not kill the other window while it is saving.
+    // A server failure still takes the entire session down via fail() above.
+    const ended = (code, reason) => {
+      if (!clients.delete(p) || stopping) return
+      if (code) {
+        process.exitCode ||= code
+        const hint = clients.size ? '另一窗口仍可使用，请从托盘退出后再重新启动。' : ''
+        console.error('咫尺：桌宠异常退出（' + reason + '）。' + hint)
+      }
       if (!clients.size) stop()
-    })
+    }
+    p.once('error', (error) => ended(1, error.message))
+    p.once('exit', (code, signal) => ended(code ?? 1, signal ?? code))
   }
 }
 run().catch(fail)

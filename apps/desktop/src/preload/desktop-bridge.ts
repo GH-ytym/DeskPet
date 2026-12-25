@@ -17,6 +17,8 @@ const api = {
   hit: (rects: number[][], lock: boolean) => ipcRenderer.send('hit', rects, lock),
   edit: (v: boolean) => ipcRenderer.send('edit', v),
   extract: (s: string): Promise<Draft | null> => ipcRenderer.invoke('extract', s),
+  exportPostcard: (png: Uint8Array, room: string): Promise<boolean> =>
+    ipcRenderer.invoke('export-postcard', png, room),
   exportDiary: (): Promise<boolean> => ipcRenderer.invoke('export-diary'),
   quit: () => ipcRenderer.send('quit'),
 }
