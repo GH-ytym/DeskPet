@@ -23,6 +23,11 @@ await build({
     window.desk = { hit(){} }
     window.scene = {
       state, clearGift, practice,
+      resetBall() {
+        Object.assign(world, fresh())
+        state.paired = true
+        state.view = {room:'r',side:0,world}
+      },
       send() {
         gift = perform(world, 0, {kind:'send', template:'luck'}, 10000, 'out')
       },
@@ -107,6 +112,22 @@ try {
   await page.clock.fastForward(2400)
   await page.locator('#cargo').waitFor({ state: 'hidden' })
   assert.equal(await page.locator('#reveal').isVisible(), false)
+  for (const width of [560, 360]) {
+    await page.setViewportSize({ width, height: 240 })
+    await page.evaluate(() => window.scene.resetBall())
+    await page.waitForFunction(() => {
+      const r = document.querySelector('#ball').getBoundingClientRect()
+      return Math.abs(r.left + r.width / 2 - 0.82 * innerWidth) < 1
+    })
+    const ball = await page.locator('#ball').boundingBox()
+    await page.mouse.move(ball.x + 16, ball.y + 16)
+    await page.mouse.down()
+    await page.mouse.move(ball.x + 87, ball.y - 28, { steps: 3 })
+    await page.mouse.up()
+    const world = await page.evaluate(() => window.scene.state.view.world)
+    assert.equal(world.trip?.kind, 'chase')
+    assert.ok(Math.abs((world.ball.y * width) / 3 - 44) < 1)
+  }
   assert.deepEqual(errors, [])
   console.log(dir)
 } finally {

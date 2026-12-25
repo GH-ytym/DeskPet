@@ -1,3 +1,5 @@
+import { pruneInbox, takePlate } from './inbox'
+import { WorldClock } from './world-clock'
 import { btn, esc, panelContent } from './panels'
 import type { Bridge } from '../preload/desktop-bridge'
 import type {
@@ -25,6 +27,7 @@ declare global {
     desk: Bridge
   }
 }
+const clock = new WorldClock()
 const api = window.desk,
   el = (id: string) => document.getElementById(id)!
 const input = (id: string) => el(id) as HTMLInputElement
@@ -41,7 +44,6 @@ const panel = el('panel'),
 let local: LocalState,
   view: View | null = null,
   connected = false,
-  offset = 0,
   tab = 0,
   visible = true,
   ai = false,
@@ -185,7 +187,7 @@ function render() {
 function countdown() {
   const slot = document.getElementById('expires')
   if (!slot || !code) return
-  const seconds = Math.max(0, Math.ceil((expires - Date.now() - offset) / 1000))
+  const seconds = Math.max(0, Math.ceil((expires - clock.read()) / 1000))
   slot.textContent = seconds
     ? '剩余 ' + Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')
     : '已过期'
@@ -265,7 +267,6 @@ async function action(key: string) {
     case 'next':
       if (!view || !connected || view.world.trip || view.world.ball.at || local.focus || inboxBusy)
         return tip('等线团停稳、连接恢复并结束专注后再打开')
-      local.inboxPaused = false
       deadline = 0
       close()
       return deliver(true)
@@ -409,32 +410,25 @@ async function action(key: string) {
       return render()
   }
 }
+async function prune() {
+  if (!view || inboxBusy) return
+  const prior = local.plate
+  if (!pruneInbox(local, clock.read())) return
+  if (prior && !local.plate) clearGift()
+  controls()
+  if (tab === 2) render()
+  await save()
+}
 async function deliver(manual = false) {
-  if (!view || !connected || local.focus || !visible || inboxBusy || Date.now() < deadline) return
-  if (!manual && (local.plate || local.inboxPaused)) return
+  if (!view || !connected || local.focus || !visible || inboxBusy || performance.now() < deadline)
+    return
   if (view.world.trip || view.world.ball.at) return
-  local.received = (local.received || []).filter((g) => Date.now() + offset - g.at < 7 * 86400000)
-  const g = local.received.shift()
-  if (!g) return
+  const room = view.room
+  const item = takePlate(local, room, manual, Date.now())
+  if (!item) return
+  const { gift: g, rollback } = item
   inboxBusy = true
-  const room = view.room,
-    prior = local.plate
-  const entry = {
-    text: '收到 · ' + (g.template === 'luck' ? '星结好运' : '大的那半红薯'),
-    room,
-    at: Date.now(),
-  }
-  const rollback = () => {
-    if (local.room !== room) return
-    local.events = local.events.filter((e) => e !== entry)
-    local.received?.unshift(g)
-    local.plate = prior
-    local.inboxPaused = false
-  }
   try {
-    local.plate = g
-    local.events = [entry, ...local.events].slice(0, 160)
-    local.inboxPaused = !!local.received.length
     try {
       await save()
     } catch {
@@ -456,24 +450,23 @@ async function deliver(manual = false) {
     }
     receive(g)
     tip(view.partner + ' 把大的一半留给了你' + (g.template === 'luck' ? ' ★' : ''))
-    deadline = Date.now() + 9000
+    deadline = performance.now() + 9000
     if (tab === 2) render()
   } finally {
     inboxBusy = false
     controls()
   }
 }
-async function onMessage(msg: ServerMessage) {
+async function onMessage(msg: ServerMessage, receivedAt: number) {
   if (msg.type === 'pong') {
-    const now = Date.now()
-    const rtt = now - msg.sent
+    const rtt = msg.rtt ?? -1
+    clock.observe(msg.now, rtt, receivedAt)
     if (view && rtt >= 0 && rtt < 14000) {
       samples++
-      latency = rtt
-      maxLatency = Math.max(maxLatency, rtt)
+      latency = Math.round(rtt)
+      maxLatency = Math.max(maxLatency, latency)
       latencyLabel()
     }
-    offset = msg.now - now + (rtt >= 0 && rtt < 2000 ? rtt / 2 : 0)
     return
   }
   if (msg.type === 'offline') {
@@ -490,7 +483,7 @@ async function onMessage(msg: ServerMessage) {
     const old = local.room || '',
       next = msg.view?.room || '',
       first = !connected
-    if (first || Math.abs(Date.now() + offset - msg.now) > 1500) offset = msg.now - Date.now()
+    if (first) clock.reset(msg.now, receivedAt)
     connected = true
     view = msg.view
     if (old !== next) {
@@ -524,14 +517,8 @@ async function onMessage(msg: ServerMessage) {
     }
     controls()
     if (view) {
-      if (first && local.plate) {
-        if (msg.now - local.plate.at < 7 * 86400000) receive(local.plate, true)
-        else {
-          local.plate = undefined
-          clearGift()
-          await save()
-        }
-      }
+      await prune()
+      if (first && local.plate) receive(local.plate, true)
       if (first && local.pending && !replaying) {
         if (
           local.pending.room === view.room &&
@@ -677,14 +664,17 @@ async function start() {
   })
   let chain = Promise.resolve()
   api.events((msg) => {
-    chain = chain.then(() => onMessage(msg)).catch(() => tip('状态更新失败，请检查本机存储'))
+    const receivedAt = performance.now()
+    chain = chain
+      .then(() => onMessage(msg, receivedAt))
+      .catch(() => tip('状态更新失败，请检查本机存储'))
   })
   api.start()
   controls()
   if (!local.room && !local.focus) open(0)
   stageControls(
     () => ({
-      now: Date.now() + offset,
+      now: clock.read(),
       focus: local.focus,
       visible,
       waiting: !!local.received?.length,
@@ -707,10 +697,15 @@ async function start() {
   }, 1000)
 }
 async function tick() {
+  await prune()
   if (local.focus && local.focusUntil && Date.now() >= local.focusUntil) await focus()
   if (local.focus || !visible) return
   if (local.received?.length && connected && view) await deliver()
-  if (inboxBusy || Date.now() < deadline || (!toast.hidden && toast.classList.contains('due')))
+  if (
+    inboxBusy ||
+    performance.now() < deadline ||
+    (!toast.hidden && toast.classList.contains('due'))
+  )
     return
   const due = eligible(records(), local.room || '', false, Date.now(), local.lastSuggestion)
   if (!due) return

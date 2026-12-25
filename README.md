@@ -2,7 +2,7 @@
 
 两台电脑共同养一只叫「线团」的小貂。把球甩到另一块屏幕上，或轻点一次，把一根红薯的大半送过去。对方专注时，先把热气留在食盒里。
 
-Windows x64 双端 0.2.0-rc.1，Electron + TypeScript + Blender + Three.js + WebSocket + SQLite。**目前是可运行的开发版本，不是公网多租户服务。**
+Windows x64 双端 0.2.0-rc.2，Electron + TypeScript + Blender + Three.js + WebSocket + SQLite。**目前是可运行的开发版本，不是公网多租户服务。**
 
 ## 直接体验（免 Node）
 
@@ -49,7 +49,7 @@ npm run dev:pair
 | `npm run dev:pair` | 本机双开，实际走网络 |
 | `npm run check` | TypeScript 严格检查 |
 | `npm test` | 构建、运动与提醒单测、真实双连接及服务重启测试 |
-| `npm run test:desktop` | Playwright 操作两份真实 Electron 档案；需要 Windows 交互桌面 |
+| `npm run test:desktop` | Windows 交互桌面运行双档案、100/150% 缩放窗口及模型授权回归 |
 | `npm run build` | 打包到 dist，不发布 |
 | `npm run server` | 只运行已构建服务，缺省监听 127.0.0.1:4186 |
 | `npm run desktop -- --profile=rain` | 只运行已构建客户端，使用独立本地档案 |

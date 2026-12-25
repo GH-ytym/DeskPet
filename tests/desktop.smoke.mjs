@@ -234,7 +234,7 @@ try {
   await pause(1300)
   assert.equal(await a2.locator('#toast.due').isVisible(), false)
   await a2.click('#focus')
-  await a2.click('#toast.due')
+  await a2.click('#toast.due', { timeout: 12000 })
   await a2.getByText('为什么提醒我？').waitFor()
   await a2.screenshot({ path: '.data/suggestion.png', omitBackground: true })
   assert.equal(

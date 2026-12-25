@@ -16,6 +16,9 @@
 | apps/desktop/src/renderer/panels.ts | 小窝、关怀、手记和配对的视图模板，动态文本转义 |
 | apps/desktop/src/renderer/care-form.ts | 单条草稿和选区预览、模型请求、本机核对和候选过时检测 |
 | apps/desktop/src/renderer/delivery-scene.ts | 送出与接收分层、礼盒和本机揭晓时钟、空闲短剧 |
+| apps/desktop/src/renderer/world-clock.ts | 共享世界时间与本机提醒分离，低延迟采样和单调推进 |
+| apps/desktop/src/renderer/inbox.ts | 过期清理、展示预占和同房间失败回滚 |
+| apps/desktop/src/renderer/stage-input.ts | DIP 等比投影、甩球采样与异常处理 |
 | apps/desktop/src/renderer/stage-motion.ts、stage.css | 两半动作曲线、交接位置和舞台动效 |
 | apps/desktop/src/renderer/stage.ts | 帧更新、输入手势、追球和递送场景、命中区域 |
 | apps/desktop/src/renderer/art.ts、style.css | 插画图集与矢量图标、动画和交互外观 |
@@ -25,6 +28,8 @@
 | deploy/ | 受控网络反向代理和单实例服务部署示例 |
 | tests/care.test.mjs、care-live.mjs | 本机策略和可控 HTTP 响应；可选真实模型测试单独运行 |
 | tests/stage.test.mjs、stage.preview.mjs、model.test.mjs | 舞台纯函数、Edge 无头场景、模型骨骼预算 |
+| tests/network-recovery.test.mjs、network-clock.cjs | 两向延迟、丢回执、断线重连、仅测试子进程的长时限模拟 |
+| tests/window.smoke.mjs、care-form.smoke.mjs、desktop-state.test.mjs | 窗口与透明命中、模型授权回退、时钟与收件边界 |
 | tests/launch.test.mjs、wss.loopback.mjs | 启动器和打包、可选本机 TLS 集成 |
 | scripts/device-check.mjs、tests/device-check.test.mjs | 双机实测记录表的离线格式与阈值检查 |
 | tests/world.test.mjs、server.test.mjs、desktop.smoke.mjs | 纯规则、真服务故障恢复、真实桌面应用验证 |
@@ -34,7 +39,7 @@
 ## 可见性与恢复
 
 1. 每档案生成独立随机设备凭证，主进程管理连接。服务端只保留凭证摘要。邀请码 5 分钟有效，申请后由发起者批准。邀请码在进程内，重启后需重新邀请。档案名和配对昵称不是登录密码。
-2. 房间 A 的横坐标是 [-1,0)，B 是 [0,1]，高度以舞台高度为单位。抛球提交位置和速度，服务端校验后给出时间线；窗口用 ping 估计服务器时钟，跨缝前后同轨迹。落地滚动时可点停。宠物航程内不开放重复操作。只有一侧有实际宠物操作权。
+2. 房间 A 的横坐标是 [-1,0)，B 是 [0,1]，高度以舞台高度为单位。抛球提交位置和速度，服务端校验后给出时间线；单岸宽度相当于三个逻辑高度，两端使用同一个宽高比投影。取松手前约 80 ms 的有效指针样本做最小二乘估速；停顿与异常时间戳不用于甩动。建立连接以服务端快照初始化世界时间，随后主进程实测 RTT，渲染层从最近 18 秒取低延迟样本，以不超过 8% 的速度差调整单调时钟。重连重建锚点；不使用民用时钟计算飞行进度。落地滚动时可点停。宠物航程内不开放重复操作。只有一侧有实际宠物操作权。
 3. 两侧都能发礼物。服务端优先检查相同命令回执；同一事务内确定大小两半、是否随宠物、提交快照及回执。可携带时收球出发，否则发食盒；不会因为对方在忙而更改运输。满 3 分钟的空访按服务端时间归家。
 4. 服务端收件投影只给收件者。客户端先保存有效收件，再回传幂等接管确认；专注和阅读结果不广播。已提交但回包丢失的发送短时用原请求 ID 重试。恢复读当前快照，不重放过时抛球。
 5. 局部对象以 JSON 快照保存在 SQLite，每个房间单写；设备、房间和回执不以真实家庭信息作标识。明文共享数据对服务端可见，不是端到端加密。私有备忘在本机，只有本人确认的模板进入发件链路。
@@ -50,5 +55,5 @@
 ## 合并前验证
 
 - `npm run check`、`npm test`、`npm run test:desktop`。集成测试使用回环端口 42187，桌面测试使用 42186；可用 TEST_PORT 改写，均用随机独立测试目录。
-- Windows 目录版执行 `npm run package:win` 后，在 PowerShell 下执行 `$env:PACKAGED='1'; node tests/desktop.smoke.mjs`。截图保存在 .data，绝不提交档案目录或数据库。
+- Windows 目录版执行 `npm run package:win` 后，在 PowerShell 下执行 `$env:PACKAGED='1'; npm run test:desktop`，结束后清除该环境变量。截图保存在 .data，绝不提交档案目录或数据库。
 - 手动另验：两台不同 DPI 的真机、断网后重新连入、鼠标从舞台外释放、专注时在别的编辑器连续打字、无障碍降动效、局域网和 TLS 跨网。自动化双开不能替代这些测试。

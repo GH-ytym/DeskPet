@@ -29,7 +29,7 @@ export type ServerMessage =
   | { type: 'request'; name: string; request: string }
   | { type: 'note'; text: string }
   | { type: 'reply'; id: string; error?: string }
-  | { type: 'pong'; sent: number; now: number }
+  | { type: 'pong'; sent: number; now: number; rtt?: number }
   | { type: 'offline' }
 export type Memory = {
   id: string

@@ -11,6 +11,15 @@ import type { Action, View } from '../../../../packages/protocol/messages'
 import { companion } from './companion'
 import { pet } from './art'
 import { placeX, tapPass } from './stage-motion'
+import {
+  pointerSample,
+  validSample,
+  releaseVelocity,
+  stageHeight,
+  toScreen,
+  toWorld,
+  type PointerSample,
+} from './stage-input'
 import { pos, present } from './delivery-scene'
 export { practice, receive, clearGift } from './delivery-scene'
 
@@ -42,7 +51,9 @@ let drag:
       origin: number
       start: number
       startY: number
-      moves: number[][]
+      width: number
+      moved: boolean
+      moves: PointerSample[]
     }
   | undefined
 const width = () => stage.offsetWidth
@@ -62,6 +73,8 @@ export function stageControls(
 ) {
   function pick(e: PointerEvent, node: HTMLElement) {
     if (e.button !== 0 || drag) return
+    const samplePoint = pointerSample(e)
+    if (!validSample(samplePoint) || width() <= 0) return
     const { view, visible, paired, now } = current()
     if (!visible || (paired && !view)) return
     lastTouch = performance.now()
@@ -83,23 +96,36 @@ export function stageControls(
       origin: x,
       start: e.clientX,
       startY: e.clientY,
-      moves: [[e.clientX, e.clientY, performance.now()]],
+      width: width(),
+      moved: false,
+      moves: [samplePoint],
     }
     node.setPointerCapture(e.pointerId)
   }
   actor.onpointerdown = (e) => pick(e, actor)
   ball.onpointerdown = (e) => pick(e, ball)
+  function track(d: NonNullable<typeof drag>, point: PointerSample) {
+    const x = d.origin + point.x - d.start
+    const bank = current().view?.side ?? 0
+    const pad = Math.max(12, d.width * 0.04)
+    d.x =
+      d.node === actor
+        ? toScreen(d.width, bank, placeX(d.width, bank, x), 0).x
+        : clamp(x, pad, d.width - pad)
+    const maxY = d.node === actor ? 89 : Math.min(89, 0.55 * stageHeight(d.width))
+    d.y = clamp(d.startY - point.y + (d.node === actor ? 5 : 0), 0, maxY)
+    d.moved ||= Math.hypot(point.x - d.start, point.y - d.startY) >= 7
+  }
   window.addEventListener('pointermove', (e) => {
     if (!drag || e.pointerId !== drag.pointer) return
-    const x = drag.origin + e.clientX - drag.start
-    const bank = current().view?.side ?? 0
-    drag.x =
-      drag.node === actor
-        ? (placeX(width(), bank, x) + 1 - bank) * width()
-        : clamp(x, 12, width() - 12)
-    drag.y = clamp(drag.startY - e.clientY + (drag.node === actor ? 5 : 0), 0, 89)
-    drag.moves.push([e.clientX, e.clientY, performance.now()])
-    if (drag.moves.length > 24) drag.moves.shift()
+    const point = pointerSample(e)
+    if (!validSample(point) || width() !== drag.width) return cancel()
+    track(drag, point)
+    const last = drag.moves.at(-1)!
+    if (point.at < last.at) return cancel()
+    if (point.at === last.at) drag.moves.pop()
+    drag.moves.push(point)
+    if (drag.moves.length > 96) drag.moves.shift()
   })
   function cancel() {
     const d = drag
@@ -110,6 +136,8 @@ export function stageControls(
     const d = drag
     if (!d || e.pointerId !== d.pointer) return
     cancel()
+    const up = pointerSample(e)
+    if (!validSample(up) || up.at < d.moves.at(-1)!.at || width() !== d.width) return
     const { view, visible, now, paired } = current()
     if (
       !visible ||
@@ -120,8 +148,9 @@ export function stageControls(
     )
       return
     const bank = view?.side ?? 0
-    const x = d.x / width() - (1 - bank)
-    const tap = Math.hypot(e.clientX - d.start, e.clientY - d.startY) < 7
+    track(d, up)
+    const tap = !d.moved
+    const { x, y } = toWorld(d.width, bank, tap ? d.origin : d.x, d.y)
     if (d.node === actor) {
       if (tap) {
         happy = performance.now() + 1000
@@ -130,11 +159,9 @@ export function stageControls(
       if (view) act({ kind: 'place', x })
       else standalone.pet = x
     } else {
-      const t = performance.now(),
-        m = d.moves.find((p) => t - p[2] < 115) ?? d.moves.at(-1)!
-      const seconds = Math.max(0.045, (t - m[2]) / 1000)
-      const vx = (e.clientX - m[0]) / width() / seconds,
-        vy = (m[1] - e.clientY) / 180 / seconds
+      const velocity = tap ? { vx: 0, vy: 0 } : releaseVelocity(d.width, d.moves, up)
+      if (!velocity) return
+      const { vx, vy } = velocity
       if (!view) {
         // Keep a practice toss on this desk: no second animal or hidden handoff.
         const target = tap ? (x > -0.5 ? -0.76 : -0.18) : clamp(x + vx * 0.7, -0.91, -0.09)
@@ -147,7 +174,7 @@ export function stageControls(
         )
         return
       }
-      act(tap ? tapPass(bank, x) : { kind: 'throw', x, y: d.y / 180, vx, vy })
+      act(tap ? tapPass(bank, x) : { kind: 'throw', x, y, vx, vy })
     }
   })
   window.addEventListener('blur', cancel)
@@ -170,21 +197,30 @@ export function stageControls(
     const disabled = paired && !connected
     const low = reduced.matches
     const span = width()
-    const sx = (x: number) => span * (x + 1 - s)
     if (!view) advance(standalone, t)
-    if (drag && (!visible || disabled || view?.room !== drag.room || w.trip || w.ball.at)) cancel()
+    if (
+      drag &&
+      (!visible ||
+        disabled ||
+        view?.room !== drag.room ||
+        w.trip ||
+        w.ball.at ||
+        span !== drag.width)
+    )
+      cancel()
     const px = petAt(w, t),
-      x = drag?.node === actor ? drag.x : sx(px)
+      x = drag?.node === actor ? drag.x : toScreen(span, s, px, 0).x
     const moving = w.trip && t >= w.trip.start
     actor.hidden = disabled || !!(w.trip && focus) || side(px) !== s
     bed.style.left = s === 0 ? '61%' : '39%'
     const p = sample(w.ball, t)
-    const ballX = drag?.node === ball ? drag.x : sx(p.x)
+    const screenBall = toScreen(span, s, p.x, p.y)
+    const ballX = drag?.node === ball ? drag.x : screenBall.x
     ball.classList.toggle('drag', drag?.node === ball)
     ball.title = paired ? '轻点传球 · 快速甩出 · 滚动时点停' : '轻点试球 · 配对后可以跨屏传球'
-    ball.style.setProperty('--roll', low ? '0rad' : ballX / 19 + 'rad')
+    ball.style.setProperty('--roll', low ? '0rad' : (ballX - (1 - s) * span) / 19 + 'rad')
     ball.hidden = disabled || w.trip?.kind === 'carry' || side(p.x) !== s || !!(focus && w.trip)
-    pos(ball, ballX, drag?.node === ball ? drag.y : p.y * 180)
+    pos(ball, ballX, drag?.node === ball ? drag.y : screenBall.y)
     const idle = now - lastTouch
     const cue = present({
       world: w,

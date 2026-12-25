@@ -1,4 +1,4 @@
-# 咫尺 · Windows 双人体验指南
+# 咫尺 · Windows 双人体验指南 · 0.2.0-rc.2
 
 **先完整解压 Windows x64 目录包。** 这是未签名的开发测试版，无需安装 Node 或 Blender。不要单独移动 DeskPet.exe，它本身不会启动服务。若发布者提供了可信的 SHA-256 校验值，可先在 PowerShell 运行 `Get-FileHash .\DeskPet-Windows-x64.zip` 对比。
 
@@ -36,7 +36,7 @@
 - 源码启动器（`npm start`、`npm run dev:pair`、`node scripts/launch.mjs`）默认使用 `.data/world.sqlite` 和 `.data/profiles`，与体验版分开。设置 `DATA_DIR` 后档案默认跟随数据目录；显式设置的 `DESKPET_DATA` 优先。旧版开发档案不会自动迁移。不要把开发档案根目录指向体验版。
 - 用 `DESKPET_SERVER` 指定已有本机 WS 或远程 WSS 服务时，源码启动器不启服务，单开使用 `remote-地址摘要`，双开分别加 `-a`、`-b`，不会复用内置服务的档案。双开时请先设置不同昵称。
 - 从源码尝试相同流程：先在两端执行 `npm ci` 和 `npm run build`，再分别执行 `node scripts/launch.mjs --host`、`node scripts/launch.mjs --join`。
-- 需要正式验收时，先复制体验包中的 `DEVICE-CHECK.md` 到包外，在两台不同的电脑上记录实测结果。
+- 需要正式验收时，先复制体验包中的 `DEVICE-CHECK.md` 到包外，在两台不同的电脑上记录实测结果。每轮前在两侧「连接」重置本机计时，结束时记录两端各自到服务端的采样峰值。
 
 ## 可选模型：不配置也能运行
 

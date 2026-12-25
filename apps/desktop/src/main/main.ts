@@ -136,9 +136,13 @@ function connect() {
   const ws = (socket = new WebSocket(endpoint, { maxPayload: 1024 * 1024, handshakeTimeout: 7000 }))
   ws.on('error', () => ws.terminate())
   ws.on('open', () => {
-    lastMessage = Date.now()
+    lastMessage = performance.now()
     transmit({ kind: 'hello', name: local.name, token })
   })
+  const ping = () => {
+    if (ready && socket === ws && ws.readyState === WebSocket.OPEN)
+      transmit({ kind: 'ping', sent: performance.now() })
+  }
   ws.on('message', (raw) => {
     if (ws !== socket) return
     let msg: ServerMessage
@@ -147,7 +151,10 @@ function connect() {
     } catch {
       return ws.terminate()
     }
-    lastMessage = Date.now()
+    lastMessage = performance.now()
+    if (msg.type === 'pong') {
+      msg.rtt = lastMessage - msg.sent
+    }
     if (msg.type === 'sync') {
       if (msg.view) arrange(msg.view.side)
       const paired = msg.view?.room || ''
@@ -155,6 +162,9 @@ function connect() {
         sharing = '?'
         retry = 0
         room = paired
+        if (!ready) {
+          for (const delay of [0, 250, 650]) setTimeout(ping, delay)
+        }
         ready = true
         updateMood()
       }
@@ -329,9 +339,9 @@ async function start() {
     ignore(!drag && !hit.some(([l, t, r, b]) => x >= l && x < r && y >= t && y < b))
   }, 24)
   setInterval(() => {
-    if (socket?.readyState === WebSocket.OPEN && Date.now() - lastMessage > 14000)
+    if (socket?.readyState === WebSocket.OPEN && performance.now() - lastMessage > 14000)
       socket.terminate()
-    if (ready) transmit({ kind: 'ping', sent: Date.now() })
+    if (ready) transmit({ kind: 'ping', sent: performance.now() })
   }, 3000)
   setInterval(() => {
     if (local.share) {
