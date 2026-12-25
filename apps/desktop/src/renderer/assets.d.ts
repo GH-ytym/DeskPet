@@ -1,4 +1,4 @@
-declare module '*.svg' {
-  const content: string
-  export default content
+declare module '*.glb' {
+  const bytes: Uint8Array<ArrayBuffer>
+  export default bytes
 }

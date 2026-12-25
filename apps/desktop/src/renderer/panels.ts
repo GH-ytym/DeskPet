@@ -53,7 +53,7 @@ export function panelContent(tab: number, state: PanelState) {
     escSide,
   } = state
   function hero(title: string, subtitle: string) {
-    return `<div class="hero">${landscape}<div class="animal">${pet}</div><div class="overline">WITHIN REACH</div><h1>${title}</h1><small>${subtitle}</small></div>`
+    return `<div class="hero">${landscape}<div class="animal">${pet}</div><div class="overline">线团的日常</div><h1>${title}</h1><small>${subtitle}</small></div>`
   }
   function welcome() {
     if (!view && local.room)
@@ -63,7 +63,7 @@ export function panelContent(tab: number, state: PanelState) {
     if (!view)
       return (
         hero('今天，分你一半。', '一只小兽，住在两个人的桌角。') +
-        '<h2>先和线团打个招呼</h2><p>点点脑袋，或拖着它散步。试着分一根烤红薯，<br>想好要留给谁，再邀请对方一起住进来。</p><div class="actions">' +
+        '<h2>先和线团打个招呼</h2><p>摸摸它的脑袋，或按住它，挪到喜欢的桌角。<br>配对后，它会把大的那半烤红薯送到对方桌上。</p><div class="actions">' +
         btn('pair', icon('link') + '邀请或加入', 'primary') +
         btn('preview', '自己试一试') +
         '</div>'

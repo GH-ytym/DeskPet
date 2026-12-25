@@ -8,3 +8,4 @@ release/
 *.local
 playwright-report/
 test-results/
+*.blend[0-9]*

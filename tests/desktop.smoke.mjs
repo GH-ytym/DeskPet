@@ -39,6 +39,8 @@ const click = (p, k) => p.locator('[data-do="' + k + '"]').click()
 try {
   await Promise.race([once(proc.stdout, 'data'), pause(3000)])
   const a = await launch('a')
+  await a.locator('#pet[data-render="rig"] canvas').waitFor()
+  await pause(400)
   await a.screenshot({ path: '.data/home.png', omitBackground: true })
   const b = await launch('b')
   await click(a, 'pair')

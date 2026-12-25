@@ -14,6 +14,18 @@ async function source(name) {
 }
 const { fresh, advance, sample, perform, petAt } = await source('packages/world/simulation.ts')
 const { inferDue, eligible } = await source('apps/desktop/src/main/reminders.ts')
+test('travel eases in and out without drifting through the seam', () => {
+  const w = fresh()
+  w.pet = 0.5
+  w.trip = { kind: 'chase', from: -0.5, start: 100, end: 1100, priorReturn: 0 }
+  const at = (t) => petAt(w, t)
+  assert.equal(at(0), -0.5)
+  assert.equal(at(600), 0)
+  assert.equal(at(1200), 0.5)
+  for (let i = 101; i <= 1100; i++) assert.ok(at(i) > at(i - 1))
+  assert.ok(at(101) - at(100) < 0.01 * (at(601) - at(600)))
+  assert.ok(at(1100) - at(1099) < 0.01 * (at(601) - at(600)))
+})
 const now = 123000
 const send = { kind: 'send', template: 'sweet' }
 test('crossing preserves velocity at seam; receiver can change the chase target', () => {

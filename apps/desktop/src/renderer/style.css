@@ -145,7 +145,7 @@ section {
   overflow: hidden;
   background: linear-gradient(150deg, #e5eeda, #fff0c8 70%);
   position: relative;
-  height: 138px;
+  height: 148px;
   padding: 20px 24px;
   isolation: isolate;
 }
@@ -158,9 +158,9 @@ section {
 }
 .hero .animal {
   position: absolute;
-  width: 126px;
-  right: 46px;
-  bottom: -3px;
+  width: 145px;
+  right: 26px;
+  bottom: -7px;
   transform: scaleX(-1);
 }
 .hero h1 {
@@ -297,60 +297,64 @@ input[type='checkbox'] {
   transform: translateX(-50%);
   will-change: left, bottom;
 }
+
 #pet {
-  width: 142px;
+  width: 136px;
+  height: 122px;
   cursor: grab;
-  filter: drop-shadow(0 4px 3px #30281540);
-}
-#pet svg,
-#brand svg,
-.animal svg {
-  display: block;
+  filter: drop-shadow(0 3px 3px #4b231a45);
 }
 #pet.drag {
   cursor: grabbing;
 }
-.eyes,
-.head,
-.tail,
-.torso,
-.paws,
-.foot1,
-.foot2 {
-  transform-box: fill-box;
-  transform-origin: center;
+#pet canvas {
+  position: absolute;
+  left: 50%;
+  bottom: -14px;
+  transform: translateX(-50%);
+  width: 300px;
+  height: 176px;
+  pointer-events: none;
 }
-.tail {
-  transform-origin: 80% 80%;
-  animation: sway 3.5s ease-in-out infinite;
-}
-.closed {
+#pet[data-render='atlas'] canvas,
+#pet[data-render='rig'] .portrait {
   display: none;
 }
-.head {
-  animation: breathe 3s ease-in-out infinite;
-}
-.eyes {
-  animation: blink 4.2s infinite;
-}
-.sleep .closed,
-.happy .closed {
+.portrait,
+#nest,
+#ball:before,
+.box,
+.yam {
   display: block;
+  background: url('atlas/props.png') 0 0/300% 300% no-repeat;
+  aspect-ratio: 1;
 }
-.sleep .eyes,
-.happy .eyes {
-  display: none;
+.portrait {
+  background-image: url('atlas/thread.png');
+  width: 100%;
 }
-.sleep .head {
-  animation: nap 4s infinite;
+#pet .portrait {
+  position: absolute;
+  bottom: -9px;
+  transform: scaleX(var(--face));
 }
-.sleep .torso,
-.sleep .paws {
-  transform: scaleY(0.7) translateY(19px);
+#pet.happy .portrait {
+  background-position: 50% 0;
 }
-.sleep .tail {
-  animation: none;
-  transform: rotate(-18deg);
+#pet.sleep .portrait {
+  background-position: 100% 0;
+}
+#pet.drag .portrait {
+  background-position: 100% 50%;
+}
+#pet.run .portrait {
+  background-position: 0 50%;
+}
+#brand .portrait {
+  width: 38px;
+}
+.hero .portrait {
+  background-position: 0 100%;
 }
 .sleep:after {
   content: 'z ᶻ';
@@ -365,74 +369,55 @@ input[type='checkbox'] {
     1px 0 white,
     -1px 0 white;
 }
-.happy .head {
-  animation: nod 0.32s ease 3;
-}
 .happy:after {
   content: '♥';
   color: #f47152;
   font-size: 25px;
   position: absolute;
   left: 49%;
-  top: -10px;
+  top: -18px;
   animation: rise 1s ease-out;
   filter: drop-shadow(0 1px 1px #fff);
 }
-.run .head {
-  animation: breathe 0.32s infinite;
-}
-.run .foot1,
-.drag .foot1 {
-  animation: step 0.25s infinite alternate;
-}
-.run .foot2,
-.drag .foot2 {
-  animation: step 0.25s infinite alternate-reverse;
-}
-.weigh .head {
-  animation: nod 0.48s infinite alternate;
-}
+
 #nest {
-  width: 99px;
-  height: 31px;
-  background: #b9633e;
-  border-radius: 50%;
-  bottom: 51px;
-  border: 3px solid #6d3b2a;
-  box-shadow:
-    inset 0 6px #f5b275,
-    0 4px 4px #0002;
-}
-#nest:after {
-  content: '';
-  position: absolute;
-  background: #f1d19b;
-  inset: 3px 7px 6px;
-  border-radius: 50%;
-  border: 2px solid #934d35;
+  width: 121px;
+  bottom: 24px;
+  pointer-events: none;
 }
 #ball {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: radial-gradient(
-    circle at 31% 27%,
-    #fff5ba 0 7%,
-    #ffad55 9%,
-    #ec5e34 54%,
-    #b33925 96%
-  );
-  border: 2px solid #813621;
-  box-shadow: 0 3px 5px #592e2435;
-  overflow: hidden;
+  width: 41px;
+  height: 41px;
   cursor: grab;
 }
 #ball:before {
   content: '';
-  position: absolute;
-  inset: 11px -3px;
-  border-top: 3px solid #ffe7a7;
-  transform: rotate(-34deg);
+  background-position: 50% 0;
+  transform: rotate(var(--roll));
+}
+button:focus-visible {
+  outline: 3px solid #d78242;
+  outline-offset: -3px;
+}
+#toolbar button:hover:not(:disabled) {
+  transform: translateY(-2px);
+}
+#toolbar button:active {
+  transform: translateY(0);
+}
+.primary,
+#share {
+  box-shadow:
+    inset 0 1px 0 #ffffff38,
+    0 3px 7px #184f3822;
+}
+#network {
+  background: #edf3e9;
+  padding: 4px 10px;
+  border-radius: 20px;
+}
+#network.off {
+  background: #fff2df;
 }
 #toolbar,
 #toast {
@@ -451,7 +436,7 @@ input[type='checkbox'] {
   white-space: nowrap;
 }
 #toolbar button {
-  height: 33px;
+  height: 35px;
   border-radius: 20px;
   font-size: 13px;
 }
@@ -461,15 +446,15 @@ input[type='checkbox'] {
   overflow: hidden;
 }
 #share .yam {
-  width: 21px;
-  height: 21px;
+  width: 27px;
+  height: 27px;
 }
 #focus.on {
   background: #e6e5f7;
   color: #485284;
 }
 #toast {
-  bottom: 158px;
+  bottom: 193px;
   z-index: 5;
   font-size: 13px;
   padding: 9px 16px;
@@ -496,7 +481,7 @@ input[type='checkbox'] {
   height: 57px;
 }
 #crumb {
-  width: 43px;
+  width: 54px;
 }
 .yam {
   width: 100%;
@@ -511,22 +496,8 @@ input[type='checkbox'] {
   font-size: 24px;
 }
 .box {
-  width: 48px;
-  height: 31px;
-  border-radius: 7px;
-  background: #eb9e53;
-  border: 2px solid #743821;
-  box-shadow: inset 0 5px #ffca76;
-  position: relative;
-}
-.box:after {
-  content: '';
-  position: absolute;
-  top: -5px;
-  bottom: 0;
-  left: 19px;
-  width: 6px;
-  background: #a8412b;
+  width: 65px;
+  background-position: 100% 0;
 }
 #reveal {
   padding: 0;
@@ -538,23 +509,9 @@ input[type='checkbox'] {
   cursor: pointer;
   background: none;
 }
-#reveal:before,
-.plate:before {
-  content: '';
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  width: 100%;
-  height: 14px;
-  background: #faf3dc;
-  border-radius: 50%;
-  box-shadow: inset 0 -4px #a6b9a4;
-  border: 2px solid #60503c;
-  z-index: -1;
-}
 #reveal .yam {
-  width: 59px;
-  height: 62px;
+  width: 81px;
+  background-position: 0 50%;
   animation: pop 0.45s both;
 }
 #reveal .steam {
@@ -577,47 +534,6 @@ input[type='checkbox'] {
   }
   75% {
     transform: scale(1.14);
-  }
-}
-@keyframes breathe {
-  50% {
-    transform: translateY(3px);
-  }
-}
-@keyframes sway {
-  50% {
-    transform: rotate(-11deg);
-  }
-}
-@keyframes blink {
-  95%,
-  100% {
-    transform: scaleY(1);
-  }
-  97% {
-    transform: scaleY(0.1);
-  }
-}
-@keyframes nap {
-  0%,
-  100% {
-    transform: translateY(39px) rotate(8deg);
-  }
-  50% {
-    transform: translateY(35px) rotate(7deg);
-  }
-}
-@keyframes nod {
-  50% {
-    transform: rotate(-10deg) translateY(3px);
-  }
-}
-@keyframes step {
-  from {
-    transform: translate(-6px, -6px);
-  }
-  to {
-    transform: translate(6px, 1px);
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -15,12 +15,12 @@
 | apps/desktop/src/renderer/main.ts | 按钮动作、配对界面状态、可靠收件与备忘调度 |
 | apps/desktop/src/renderer/panels.ts | 小窝、关怀、手记和配对的视图模板，动态文本转义 |
 | apps/desktop/src/renderer/stage.ts | 帧更新、输入手势、追球和递送场景、命中区域 |
-| apps/desktop/src/renderer/art.ts、style.css | 物件与图标 SVG、动画和交互外观 |
-| apps/desktop/assets/thread.svg | 线团的分层原画；构建时同时生成托盘图标 |
+| apps/desktop/src/renderer/art.ts、style.css | 插画图集与矢量图标、动画和交互外观 |
+| apps/desktop/assets/thread.svg | 仅用于生成托盘图标 |
 | scripts/build.mjs、launch.mjs、package-win.mjs | 编译、进程编排、Windows 目录包 |
 | tests/world.test.mjs、server.test.mjs、desktop.smoke.mjs | 纯规则、真服务故障恢复、真实桌面应用验证 |
 
-本版选用 npm 单仓、TypeScript、esbuild、Electron、原生 SVG 和 ws。没有为一颗球增加完整物理引擎或高频同步坐标。早期方案里的 React、PixiJS、Fastify 当前未引入。文件和目录使用英文 kebab-case，类型 PascalCase，变量 camelCase。源文件按决策归属划分；不要把协议、数据库或模型调用写进渲染层。添加协议动作时同步补齐服务器校验、客户处理与失败测试。
+本版选用 npm 单仓、TypeScript、esbuild、Electron、Three.js、SVG 和 ws。没有为一颗球增加完整物理引擎或高频同步坐标。早期方案里的 React、PixiJS、Fastify 当前未引入。文件和目录使用英文 kebab-case，类型 PascalCase，变量 camelCase。源文件按决策归属划分；不要把协议、数据库或模型调用写进渲染层。添加协议动作时同步补齐服务器校验、客户处理与失败测试。
 
 ## 可见性与恢复
 

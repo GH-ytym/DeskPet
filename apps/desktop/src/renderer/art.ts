@@ -1,5 +1,4 @@
-import svg from '../../assets/thread.svg'
-export const pet = svg
+export const pet = '<i class="portrait" aria-hidden="true"></i>'
 export const icons: Record<string, string> = {
   home: 'M3 10 12 3l9 7v10H3z M9 20v-7h6v7',
   heart: 'M12 20 4 12C-2 5 7 1 12 7c5-6 14-2 8 5Z',
@@ -21,12 +20,8 @@ export const icon = (name: string) =>
   '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="' +
   icons[name] +
   '"/></svg>'
-export function potato(large = true, cut = 0) {
-  const seam = cut ? 'L44 15 49 23 40 27 46 34 40 42' : 'L39 18 48 21 41 30 48 35 40 42'
-  const path = large
-    ? 'M42 10' + seam + ' Q-9 53 6 26 Q14 10 42 10Z'
-    : 'M42 10 ' + seam + ' Q80 43 70 26 Q65 13 42 10Z'
-  return `<svg viewBox="${large ? '0 1 53 51' : '36 1 43 51'}" class="yam"><path d="${path}" stroke="#693629" stroke-width="3" stroke-linejoin="round" fill="#ad453b"/><path d="M42 10${seam} Q${large ? '17 43 21 26 Q23 15' : '68 38 61 26 Q58 17'} 42 10Z" fill="#ffbd38" stroke="#8f4826" stroke-width="2"/><path d="M42 16l-3 6 6 1-5 4 6 3-5 4" fill="none" stroke="#ffe084" stroke-width="4"/></svg>`
+export function potato(large = true, cut = 0, plated = false) {
+  return `<i class="yam" style="background-position-x:${plated ? '0%' : large ? '100%' : '50%'};background-position-y:50%;rotate:${cut ? 6 : 0}deg"></i>`
 }
 export const landscape = `<svg viewBox="0 0 500 148" preserveAspectRatio="none" class="meadow">
 <circle cx="400" cy="55" r="34" fill="#ffca72"/>

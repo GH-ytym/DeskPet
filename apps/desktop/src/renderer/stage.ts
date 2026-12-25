@@ -9,6 +9,7 @@ import {
   type Side,
 } from '../../../../packages/world/simulation'
 import type { Action, View } from '../../../../packages/protocol/messages'
+import { companion } from './companion'
 import { pet, potato } from './art'
 const el = (id: string) => document.getElementById(id)!
 const stage = el('stage'),
@@ -18,7 +19,12 @@ const stage = el('stage'),
   cargo = el('cargo'),
   crumb = el('crumb'),
   reveal = el('reveal')
-actor.innerHTML = pet.replaceAll('fur', 'stageFur').replaceAll('tip', 'stageTip')
+actor.innerHTML = pet
+actor.dataset.render = 'atlas'
+let pose: Awaited<ReturnType<typeof companion>> | undefined
+companion(actor)
+  .then((render) => (pose = render))
+  .catch((error) => console.warn('Using illustrated fallback', error))
 actor.title = '摸摸我 · 按住拖动'
 ball.title = '快速往交界处甩出，滚动时点住'
 let standalone = fresh()
@@ -112,7 +118,11 @@ export function stageControls(
   window.addEventListener('pointermove', (e) => {
     if (!drag) return
     drag.x = clamp(e.clientX, 12, width() - 12)
-    drag.y = clamp(innerHeight - e.clientY - 73, 0, 89)
+    drag.y = clamp(
+      drag.node === actor ? drag.startY - e.clientY + 5 : innerHeight - e.clientY - 73,
+      0,
+      89,
+    )
     const t = performance.now()
     drag.moves.push([e.clientX, e.clientY, t])
     if (drag.moves.length > 24) drag.moves.shift()
@@ -145,7 +155,14 @@ export function stageControls(
   for (const type of ['blur', 'pointercancel', 'lostpointercapture'])
     window.addEventListener(type, () => (drag = undefined))
   reveal.onclick = () => clearGift()
+  let prevX = 0,
+    height = 0,
+    velocity = 0,
+    last = performance.now()
   function frame() {
+    const now = performance.now()
+    const dt = Math.min(0.05, (now - last) / 1000)
+    last = now
     const { view, now: t, focus, paired, connected } = current(),
       w = world(),
       s = me(),
@@ -170,10 +187,34 @@ export function stageControls(
               : sleeping
                 ? 'sleep'
                 : ''
-    actor.style.transform =
-      'translateX(-50%) scaleX(' + (moving && w.trip ? (w.pet > w.trip.from ? 1 : -1) : -sign) + ')'
-    pos(actor, x, drag?.node === actor ? drag.y : moving ? Math.abs(Math.sin(t / 95)) * 8 : 0)
+    const j = w.trip
+    const dir = j ? (w.pet > j.from ? 1 : -1) : -sign
+    const speed = j ? clamp(Math.min(t - j.start, j.end - t) / ((j.end - j.start) * 0.16), 0, 1) : 0
+    const held = drag?.node === actor
+    if (held) {
+      height = drag!.y
+      velocity = 0
+    } else if (height > 0 || velocity) {
+      velocity -= 2200 * dt
+      height += velocity * dt
+      if (height <= 0) {
+        height = 0
+        velocity = velocity < -145 ? -velocity * 0.22 : 0
+      }
+    }
+    pos(actor, x, height)
+    actor.style.setProperty('--face', String(dir))
+    if (!actor.hidden)
+      pose?.(
+        dir,
+        j ? Math.abs(px - j.from) * width() : 0,
+        speed,
+        j?.kind === 'carry',
+        held ? clamp((x - prevX) / Math.max(1, dt * 600), -1, 1) : 0,
+      )
+    prevX = x
     const p = sample(w.ball, t)
+    ball.style.setProperty('--roll', (p.x * width()) / 19 + 'rad')
     ball.hidden = disabled || w.trip?.kind === 'carry' || side(p.x) !== s || !!(focus && w.trip)
     pos(ball, drag?.node === ball ? drag.x : sx(p.x), drag?.node === ball ? drag.y : p.y * 180)
     cargo.hidden = true
@@ -211,9 +252,23 @@ export function stageControls(
         )
       }
     }
+    const incoming = w.shares.find(
+      (item) => item.from !== s && item.route === 'pet' && t < item.arrives,
+    )
+    if (incoming && !actor.hidden && moving && j?.kind === 'carry') {
+      cargo.hidden = false
+      sprite(cargo, incoming.id, piece(incoming))
+      pos(cargo, x + dir * 23, 14)
+    }
     reveal.hidden = !active || focus || disabled || !!drag || Boolean(w.trip)
     if (active && !focus) {
-      sprite(reveal, active.id, piece(active) + (restored ? '' : '<span class="steam">♡</span>'))
+      sprite(
+        reveal,
+        active.id,
+        potato(true, active.cut, true) +
+          (active.template === 'luck' ? '<span class="star">★</span>' : '') +
+          (restored ? '' : '<span class="steam">♡</span>'),
+      )
       pos(reveal, sx(sign * 0.57), 0)
       reveal.title = '轻点收起'
     }

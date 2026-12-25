@@ -20,11 +20,13 @@
     "test:desktop": "npm run build && node tests/desktop.smoke.mjs"
   },
   "dependencies": {
+    "three": "^0.180.0",
     "ws": "^8.18.3"
   },
   "devDependencies": {
     "@resvg/resvg-js": "^2.6.2",
     "@types/node": "^22.18.0",
+    "@types/three": "^0.180.0",
     "@types/ws": "^8.18.1",
     "electron": "45.8.2",
     "esbuild": "^0.27.0",

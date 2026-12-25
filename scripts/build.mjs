@@ -1,5 +1,5 @@
 import { build } from 'esbuild'
-import { copyFileSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs'
+import { cpSync, copyFileSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs'
 import { Resvg } from '@resvg/resvg-js'
 mkdirSync('dist', { recursive: true })
 const desktop = 'apps/desktop/src/'
@@ -12,7 +12,7 @@ const bundle = (file, out, platform = 'node', format = 'cjs') =>
     outfile: 'dist/' + out,
     external: ['electron'],
     target: 'es2022',
-    loader: { '.svg': 'text' },
+    loader: { '.glb': 'binary' },
   })
 await Promise.all([
   bundle('apps/server/src/main', 'server.cjs'),
@@ -22,6 +22,7 @@ await Promise.all([
 ])
 for (const filename of ['index.html', 'style.css'])
   copyFileSync(desktop + 'renderer/' + filename, 'dist/' + filename)
+cpSync('apps/desktop/assets/atlas', 'dist/atlas', { recursive: true })
 const img = readFileSync('apps/desktop/assets/thread.svg', 'utf8').replace(
   'class="closed"',
   'visibility="hidden"',

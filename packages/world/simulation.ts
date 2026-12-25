@@ -58,7 +58,11 @@ export function petAt(w: World, t: number) {
   const j = w.trip
   if (!j) return w.pet
   const k = clamp((t - j.start) / (j.end - j.start), 0, 1)
-  return j.from + (w.pet - j.from) * k
+  // Short acceleration and braking ramps; cruise through the seam.
+  const ramp = 0.16,
+    edge = Math.min(k, 1 - k)
+  const d = (edge < ramp ? (edge * edge) / (2 * ramp) : edge - ramp / 2) / (1 - ramp)
+  return j.from + (w.pet - j.from) * (k < 0.5 ? d : 1 - d)
 }
 const near = (x: number) => clamp(Math.abs(x) + 0.12, 0.19, 0.87) * (x < 0 ? -1 : 1)
 function travel(w: World, kind: Journey['kind'], target: number, start: number, end: number) {
