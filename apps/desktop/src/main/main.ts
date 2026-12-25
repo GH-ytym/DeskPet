@@ -1,0 +1,301 @@
+import {
+  app,
+  BrowserWindow,
+  ipcMain,
+  Menu,
+  powerMonitor,
+  safeStorage,
+  screen,
+  Tray,
+  nativeImage,
+} from 'electron'
+import { randomBytes } from 'node:crypto'
+import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync } from 'node:fs'
+import { resolve, join } from 'node:path'
+import { WebSocket } from 'ws'
+import type {
+  Command,
+  LocalState,
+  ServerMessage,
+  Initial,
+} from '../../../../packages/protocol/messages'
+import { extract } from './model'
+const arg = (key: string) =>
+  process.argv
+    .find((s) => s.startsWith('--' + key + '='))
+    ?.split('=')
+    .slice(1)
+    .join('=')
+const profile = (arg('profile') || 'home').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 36) || 'home'
+const endpoint = arg('server') || process.env.DESKPET_SERVER || 'ws://127.0.0.1:4186/world'
+const parsed = new URL(endpoint)
+if (!['ws:', 'wss:'].includes(parsed.protocol) || parsed.username || parsed.password)
+  throw Error('需要 WS / WSS 服务地址')
+if (
+  parsed.protocol === 'ws:' &&
+  !['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname) &&
+  !process.argv.includes('--trusted-lan')
+)
+  throw Error('远程连接请使用 wss://，测试局域网需显式指定 --trusted-lan')
+const folder = resolve(
+  process.env.DESKPET_DATA || join(app.getPath('appData'), 'WithinReach'),
+  profile,
+)
+mkdirSync(folder, { recursive: true })
+app.setPath('userData', folder)
+const file = join(folder, 'deskpet.bin')
+if (!app.requestSingleInstanceLock()) {
+  app.quit()
+} else {
+  app.whenReady().then(start)
+}
+let win: BrowserWindow, tray: Tray, socket: WebSocket | undefined
+let quitting = false,
+  ready = false,
+  retry = 0
+let local: LocalState,
+  token: string,
+  room = '',
+  sharing = '',
+  lastMessage = 0
+const transmit = (data: unknown) => {
+  if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(data))
+}
+function publish(message: ServerMessage) {
+  if (!win.isDestroyed()) win.webContents.send('world', message)
+}
+async function load() {
+  if (!(await safeStorage.isAsyncEncryptionAvailable())) throw Error('系统加密不可用，未写入明文')
+  if (existsSync(file)) {
+    const saved = JSON.parse((await safeStorage.decryptStringAsync(readFileSync(file))).result)
+    local = saved.local
+    token = saved.token
+  } else {
+    token = randomBytes(32).toString('hex')
+    local = {
+      name: profile === 'a' ? '小雨' : profile === 'b' ? '阿禾' : '小伙伴',
+      focus: false,
+      share: false,
+      memories: [],
+      events: [],
+      seen: [],
+    }
+    await save()
+  }
+}
+async function save() {
+  const data = await safeStorage.encryptStringAsync(JSON.stringify({ local, token }))
+  writeFileSync(file + '.tmp', data)
+  renameSync(file + '.tmp', file)
+}
+function updateMood() {
+  if (!ready || !room) return
+  const value =
+    local.share && local.room === room
+      ? powerMonitor.getSystemIdleTime() > 300
+        ? 'away'
+        : new Date().getHours() >= 19
+          ? 'rest'
+          : 'work'
+      : ''
+  if (sharing === value) return
+  sharing = value
+  transmit({ id: 'mood', kind: 'mood', value, room })
+}
+let arrange: (s: number) => void
+function connect() {
+  if (quitting) return
+  const ws = (socket = new WebSocket(endpoint, { maxPayload: 1024 * 1024, handshakeTimeout: 7000 }))
+  ws.on('error', () => ws.terminate())
+  ws.on('open', () => {
+    lastMessage = Date.now()
+    transmit({ kind: 'hello', name: local.name, token })
+  })
+  ws.on('message', (raw) => {
+    if (ws !== socket) return
+    let msg: ServerMessage
+    try {
+      msg = JSON.parse(raw.toString())
+    } catch {
+      return ws.terminate()
+    }
+    lastMessage = Date.now()
+    if (msg.type === 'sync') {
+      if (msg.view) arrange(msg.view.side)
+      const paired = msg.view?.room || ''
+      if (room !== paired || !ready) {
+        sharing = '?'
+        retry = 0
+        room = paired
+        ready = true
+        updateMood()
+      }
+    }
+    publish(msg)
+  })
+  ws.on('close', (code) => {
+    if (ws !== socket || quitting) return
+    ready = false
+    publish({ type: 'offline' })
+    if (code === 4001) {
+      publish({ type: 'note', text: '档案已在另一窗口打开' })
+      return
+    }
+    setTimeout(connect, Math.min(12000, 500 * 2 ** Math.min(retry++, 5)))
+  })
+}
+async function start() {
+  await load()
+  const size = () => screen.getPrimaryDisplay().workArea
+  let side = arg('position') ?? (profile === 'b' ? 'left' : 'right')
+  const rect = () => {
+    const d = size(),
+      width = Math.min(560, Math.floor(d.width / 2)),
+      height = Math.min(680, d.height)
+    const x =
+      side === 'a'
+        ? d.x + Math.floor(d.width / 2) - width
+        : side === 'b'
+          ? d.x + Math.floor(d.width / 2)
+          : side === 'left'
+            ? d.x
+            : d.x + d.width - width
+    return { x, y: d.y + d.height - height, width, height }
+  }
+  arrange = (s) => {
+    const auto = arg('position')
+    const desired =
+      auto === 'a' || auto === 'b' ? (s === 0 ? 'a' : 'b') : auto || (s === 0 ? 'right' : 'left')
+    if (side !== desired) {
+      side = desired
+      win.setBounds(rect())
+    }
+  }
+  win = new BrowserWindow({
+    ...rect(),
+    show: false,
+    transparent: true,
+    frame: false,
+    resizable: false,
+    hasShadow: false,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    focusable: false,
+    webPreferences: {
+      preload: join(__dirname, 'preload.cjs'),
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+      backgroundThrottling: false,
+    },
+  })
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  win.webContents.on('will-navigate', (e) => e.preventDefault())
+  win.setIgnoreMouseEvents(true, { forward: true })
+  let passive = true,
+    editing = false,
+    drag = false,
+    hit: number[][] = []
+  const ignore = (pass: boolean) => {
+    if (pass !== passive) {
+      passive = pass
+      win.setIgnoreMouseEvents(pass, pass ? { forward: true } : {})
+    }
+  }
+  const show = () => {
+    win.showInactive()
+    win.webContents.send('panel', 'home')
+  }
+  const icon = nativeImage.createFromDataURL(
+    'data:image/png;base64,' + readFileSync(join(__dirname, 'tray.png')).toString('base64'),
+  )
+  tray = new Tray(icon)
+  tray.setToolTip('咫尺 · ' + profile)
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: '打开咫尺 · ' + profile, click: show },
+      { label: '专注 / 结束专注', click: () => win.webContents.send('panel', 'focus') },
+      { label: '隐藏桌宠', click: () => win.hide() },
+      { type: 'separator' },
+      { label: '退出咫尺', click: () => app.quit() },
+    ]),
+  )
+  tray.on('click', show)
+  app.on('second-instance', show)
+  screen.on('display-metrics-changed', () => win.setBounds(rect()))
+  ipcMain.handle('init', (): Initial => ({
+    local,
+    endpoint,
+    profile,
+    ai: !!(process.env.CARE_API_KEY && process.env.CARE_MODEL),
+  }))
+  ipcMain.on('go', () => {
+    if (!socket) connect()
+    else if (socket.readyState === WebSocket.OPEN) socket.terminate()
+  })
+  let queue = Promise.resolve()
+  ipcMain.handle('save', (_, value: LocalState) => {
+    const job = queue.then(async () => {
+      const prior = local
+      local = value
+      try {
+        await save()
+      } catch {
+        local = prior
+        throw Error('无法保存本机档案')
+      }
+      if (prior.name !== value.name) socket?.terminate()
+      updateMood()
+    })
+    queue = job.catch(() => {})
+    return job
+  })
+  ipcMain.on('command', (_, a: Command) => {
+    if (!ready || socket?.readyState !== WebSocket.OPEN) {
+      publish({ type: 'reply', id: a.id, error: '连接断开，请稍后重试' })
+      return
+    }
+    transmit(a)
+  })
+  ipcMain.on('hit', (_, zones: number[][], locked: boolean) => {
+    hit = zones
+    drag = locked
+  })
+  ipcMain.on('edit', (_, active: boolean) => {
+    if (editing !== active) {
+      editing = active
+      win.setFocusable(active)
+      if (active) win.focus()
+    }
+  })
+  ipcMain.on('quit', () => app.quit())
+  ipcMain.handle('extract', (_, text: string) => extract(text))
+  setInterval(() => {
+    if (win.isDestroyed() || !win.isVisible()) return
+    const p = screen.getCursorScreenPoint(),
+      b = win.getBounds(),
+      x = p.x - b.x,
+      y = p.y - b.y
+    ignore(!drag && !hit.some(([l, t, r, b]) => x >= l && x < r && y >= t && y < b))
+  }, 24)
+  setInterval(() => {
+    if (socket?.readyState === WebSocket.OPEN && Date.now() - lastMessage > 14000)
+      socket.terminate()
+    if (ready) transmit({ kind: 'ping', sent: Date.now() })
+  }, 3000)
+  setInterval(() => {
+    if (local.share) {
+      sharing = '?'
+      updateMood()
+    }
+  }, 30000)
+  win.on('show', () => win.webContents.send('visible', true))
+  win.on('hide', () => win.webContents.send('visible', false))
+  win.once('ready-to-show', () => win.showInactive())
+  win.loadFile(join(__dirname, 'index.html'))
+  app.on('before-quit', () => {
+    quitting = true
+    socket?.terminate()
+    tray.destroy()
+  })
+}

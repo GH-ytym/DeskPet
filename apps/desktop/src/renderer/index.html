@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
+    />
+    <title>咫尺 · Within Reach</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main id="panel" hidden>
+      <header>
+        <div id="brand"></div>
+        <span id="network"></span><button id="collapse" title="收起到桌角"></button>
+      </header>
+      <nav></nav>
+      <section id="body"></section>
+    </main>
+    <div id="stage">
+      <div id="nest"></div>
+      <div id="pet"></div>
+      <div id="ball"></div>
+      <button id="reveal"></button>
+      <div id="cargo"></div>
+      <div id="crumb"></div>
+      <div id="toast" hidden></div>
+      <div id="toolbar">
+        <button id="house" title="打开咫尺"></button><button id="share"></button
+        ><button id="focus"></button><button id="remember" title="记忆与提醒"></button>
+      </div>
+    </div>
+    <script src="renderer.js"></script>
+  </body>
+</html>
