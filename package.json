@@ -1,0 +1,24 @@
+{
+  "name": "gebi",
+  "version": "0.1.0",
+  "main": "main.cjs",
+  "scripts": {
+    "build": "vite build && esbuild server.ts --platform=node --outfile=server.cjs",
+    "start": "electron .",
+    "server": "node server.cjs",
+    "test": "node test.cjs",
+    "verify": "electron . --verify",
+    "pack": "npm run build && node pack.cjs"
+  },
+  "dependencies": {
+    "ws": "^8.18.3"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.0.0",
+    "electron": "39.2.7",
+    "esbuild": "^0.25.0",
+    "prettier": "^3.5.0",
+    "vite": "^7.0.0",
+    "vue": "^3.5.0"
+  }
+}
