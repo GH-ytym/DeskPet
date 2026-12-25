@@ -12,7 +12,9 @@ async function source(name) {
     'data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64')
   )
 }
-const { fresh, advance, sample, perform, petAt } = await source('packages/world/simulation.ts')
+const { fresh, advance, sample, perform, petAt, restAt } = await source(
+  'packages/world/simulation.ts',
+)
 const { inferDue, eligible } = await source('apps/desktop/src/main/reminders.ts')
 test('travel eases in and out without drifting through the seam', () => {
   const w = fresh()
@@ -38,6 +40,7 @@ test('crossing preserves velocity at seam; receiver can change the chase target'
   assert.equal(petAt(w, now), -0.39)
   perform(w, 1, { kind: 'stop' }, now + 900, 'b')
   assert.ok(w.pet > 0 && w.pet < goal)
+  assert.equal(w.returnAt, w.trip.end + 180000)
   assert.throws(() => perform(w, 0, { kind: 'place', x: -0.3 }, now + 905, 'bad'))
   advance(w, now + 4000)
   assert.equal(w.trip, null)
@@ -62,8 +65,57 @@ test('absent pet sends a box; bad coordinates and very weak throws', () => {
   assert.equal(perform(w, 1, send, now, '1').route, 'box')
   assert.throws(() => perform(w, 0, { kind: 'throw', x: -0.1, y: 0, vx: NaN, vy: 0 }, now, '2'))
   perform(w, 0, { kind: 'throw', x: -0.3, y: 0, vx: 0.01, vy: 0.8 }, now, '3')
+  assert.equal(w.trip, null)
   advance(w, now + 3000)
   assert.ok(w.ball.x < 0 && w.pet < 0 && !w.returnAt)
+})
+test('the first flight alone decides a crossing in both directions', () => {
+  for (const actor of [0, 1]) {
+    const sign = actor ? -1 : 1
+    const w = fresh()
+    w.pet *= sign
+    w.ball.x *= sign
+    perform(w, actor, { kind: 'throw', x: -0.45 * sign, y: 0, vx: sign, vy: 0.8 }, now, 'short')
+    assert.equal(w.trip, null)
+    for (let t = now; t < now + 2000; t += 20) assert.ok(sample(w.ball, t).x * sign < 0)
+    advance(w, now + 3000)
+    perform(
+      w,
+      actor,
+      { kind: 'throw', x: -0.4 * sign, y: 0.35, vx: 0.8 * sign, vy: 1.2 },
+      now + 3000,
+      'cross',
+    )
+    const seam = sample(w.ball, w.ball.at + 500)
+    assert.ok(Math.abs(seam.x) < 1e-9 && Math.abs(seam.y - 0.45) < 1e-9)
+    assert.ok(w.trip && w.pet * sign > 0)
+    assert.throws(() => perform(w, actor, { kind: 'stop' }, w.ball.at + 500, 'air'))
+    assert.throws(() => perform(w, 1 - actor, { kind: 'home' }, w.ball.at + 500, 'locked'))
+  }
+})
+test('return waits for a local roll, and a suspended server returns only once', () => {
+  const w = fresh()
+  perform(w, 0, send, now, 'gift')
+  const due = w.returnAt
+  advance(w, due - 200)
+  perform(w, 1, { kind: 'throw', x: 0.35, y: 0, vx: 0.1, vy: 0.7 }, due - 100, 'local')
+  const end = restAt(w.ball)
+  const suspended = structuredClone(w)
+  advance(w, due)
+  assert.ok(!w.trip && w.ball.at)
+  const stopped = structuredClone(w)
+  perform(stopped, 1, { kind: 'stop' }, end - 50, 'stop-local')
+  assert.equal(stopped.trip.start, end - 50)
+  assert.equal(stopped.returnAt, 0)
+  advance(w, end)
+  assert.equal(w.trip.start, end)
+  assert.equal(w.trip.kind, 'carry')
+  advance(w, end + 5000)
+  advance(suspended, end + 5000)
+  assert.ok(w.pet < 0 && !w.returnAt && !w.trip)
+  assert.equal(suspended.pet, w.pet)
+  assert.deepEqual(suspended.ball, w.ball)
+  assert.equal(advance(suspended, end + 600000), false)
 })
 test('relative reminders use local minutes and avoid silent partial parsing', () => {
   const at = new Date(2026, 11, 31, 23, 55)

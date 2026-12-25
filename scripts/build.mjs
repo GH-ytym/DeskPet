@@ -20,7 +20,7 @@ await Promise.all([
   bundle(desktop + 'preload/desktop-bridge', 'preload.cjs'),
   bundle(desktop + 'renderer/main', 'renderer.js', 'browser', 'iife'),
 ])
-for (const filename of ['index.html', 'style.css'])
+for (const filename of ['index.html', 'style.css', 'stage.css'])
   copyFileSync(desktop + 'renderer/' + filename, 'dist/' + filename)
 cpSync('apps/desktop/assets/atlas', 'dist/atlas', { recursive: true })
 const img = readFileSync('apps/desktop/assets/thread.svg', 'utf8').replace(

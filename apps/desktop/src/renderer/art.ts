@@ -32,3 +32,13 @@ export const landscape = `<svg viewBox="0 0 500 148" preserveAspectRatio="none" 
 <path d="M0 132Q110 117 233 137T500 121V150H0Z" fill="#638f77"/>
 <path d="M244 43q7 0 9 6q3-8 9-9M278 22q5 1 6 5q2-6 6-6" stroke="#7a9484" stroke-width="2" fill="none"/>
 </svg>`
+
+export const parcel = '<i class="box"></i><i class="box lid"></i>'
+export const portion = (large: boolean, cut: number, luck: boolean) =>
+  '<i class="portion' +
+  (large ? '' : ' small') +
+  (cut ? ' notch' : '') +
+  '"></i>' +
+  (large && luck ? '<span class="star">★</span>' : '')
+export const steam =
+  '<svg class="vapor" viewBox="0 0 30 42"><path pathLength="1" d="M13 40Q20 32 9 23C-7 11 9 0 15 13C24 0 35 15 20 22L14 26"/></svg>'

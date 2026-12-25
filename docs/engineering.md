@@ -9,15 +9,24 @@
 | apps/server/src/main.ts | WebSocket 会话、邀请限时限频与批准、命令串行裁决、收件投影、心跳和定时结算 |
 | apps/server/src/storage.ts | Node 内置 SQLite、房间快照、回执唯一约束与事务 |
 | apps/desktop/src/main/main.ts | 透明原生窗口、命中穿透、系统托盘与感知、设备令牌、档案保护与网络重连 |
-| apps/desktop/src/main/model.ts | 仅在用户授权后请求兼容模型，校验日期候选 |
-| apps/desktop/src/main/reminders.ts | 无网络的自然语言时间规则与提醒资格判断 |
+| apps/desktop/src/main/model.ts | 仅提取授权原文中的短语，限时、校验原文和字段，拒绝模型生成命令 |
+| apps/desktop/src/main/reminders.ts | 无网络的自然语言时间、事件日和时区、敏感词、静默窗与提醒资格判断 |
 | apps/desktop/src/preload/desktop-bridge.ts | 仅暴露固定操作，不暴露 Node 或任意 IPC |
 | apps/desktop/src/renderer/main.ts | 按钮动作、配对界面状态、可靠收件与备忘调度 |
 | apps/desktop/src/renderer/panels.ts | 小窝、关怀、手记和配对的视图模板，动态文本转义 |
+| apps/desktop/src/renderer/care-form.ts | 单条草稿和选区预览、模型请求、本机核对和候选过时检测 |
+| apps/desktop/src/renderer/delivery-scene.ts | 送出与接收分层、礼盒和本机揭晓时钟、空闲短剧 |
+| apps/desktop/src/renderer/stage-motion.ts、stage.css | 两半动作曲线、交接位置和舞台动效 |
 | apps/desktop/src/renderer/stage.ts | 帧更新、输入手势、追球和递送场景、命中区域 |
 | apps/desktop/src/renderer/art.ts、style.css | 插画图集与矢量图标、动画和交互外观 |
 | apps/desktop/assets/thread.svg | 仅用于生成托盘图标 |
 | scripts/build.mjs、launch.mjs、package-win.mjs | 编译、进程编排、Windows 目录包 |
+| scripts/launch-options.mjs、archive-win.mjs、archive-win.ps1 | 启动档案隔离、私网地址解析、根据清单压缩与回读 |
+| deploy/ | 受控网络反向代理和单实例服务部署示例 |
+| tests/care.test.mjs、care-live.mjs | 本机策略和可控 HTTP 响应；可选真实模型测试单独运行 |
+| tests/stage.test.mjs、stage.preview.mjs、model.test.mjs | 舞台纯函数、Edge 无头场景、模型骨骼预算 |
+| tests/launch.test.mjs、wss.loopback.mjs | 启动器和打包、可选本机 TLS 集成 |
+| scripts/device-check.mjs、tests/device-check.test.mjs | 双机实测记录表的离线格式与阈值检查 |
 | tests/world.test.mjs、server.test.mjs、desktop.smoke.mjs | 纯规则、真服务故障恢复、真实桌面应用验证 |
 
 本版选用 npm 单仓、TypeScript、esbuild、Electron、Three.js、SVG 和 ws。没有为一颗球增加完整物理引擎或高频同步坐标。早期方案里的 React、PixiJS、Fastify 当前未引入。文件和目录使用英文 kebab-case，类型 PascalCase，变量 camelCase。源文件按决策归属划分；不要把协议、数据库或模型调用写进渲染层。添加协议动作时同步补齐服务器校验、客户处理与失败测试。
@@ -30,6 +39,13 @@
 4. 服务端收件投影只给收件者。客户端先保存有效收件，再回传幂等接管确认；专注和阅读结果不广播。已提交但回包丢失的发送短时用原请求 ID 重试。恢复读当前快照，不重放过时抛球。
 5. 局部对象以 JSON 快照保存在 SQLite，每个房间单写；设备、房间和回执不以真实家庭信息作标识。明文共享数据对服务端可见，不是端到端加密。私有备忘在本机，只有本人确认的模板进入发件链路。
 6. 本版针对少量测试房间，定时扫描房间并结算，未做大规模分片、账号恢复、全网防滥用或多设备成员。正式部署前需做负载、权限、持久备份与证书运维检查。
+
+## 本地生命周期
+
+- 桌面主进程将档案与随机令牌加密，写临时文件再替换，退出时等待已排队写入。开发档案与免安装体验包分离；手动指定服务的桌面进程按地址隔离，启动器则预先选择独立档案。切换地址不要拷贝令牌。默认数据路径与旧版本差异见 [Windows 指南](windows-guide.md)。
+- 设备先持久化收件，再告诉服务端已接管；投影一次只送一件，客户端未接管会重试。首件可自动揭晓，其余从手记打开。收件保留期 7 天；片段最多保留最近 160 条，不是永久账本。导出为用户选择位置的明文，仅含当前关系的收发时刻和模板描述。解绑时删除共享历史，停用旧配对私人备忘，不复用原建议。
+- 保存的备忘文本是用户确认时文本框中的内容。模板不含原文。健康关键词过滤只是额外防护，无法识别所有敏感表达。对外模型默认关闭；可选模型只能摘录五个字段，日期由本机推算，候选不完整请手工纠正。无需模型也可以使用全部互动和关怀流程。
+- 个人提醒不受主动建议次数限制。配对关怀需勾选对象；前置祝福只能在事件日之前。每天最多一次主动建议，静默时间为 22:00 到次日 08:00；手动稍后在半小时后重新检查，专注/隐藏不展开。改期会换新 ID，旧建议不再生效。
 
 ## 合并前验证
 

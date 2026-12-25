@@ -37,22 +37,33 @@ export const still = (x: number): Ball => ({ x, y: 0, vx: 0, vy: 0, at: 0 })
 export function fresh(): World {
   return { rev: 0, pet: -0.39, ball: still(-0.18), trip: null, returnAt: 0, shares: [] }
 }
+// Only deterministic business failures may be persisted as command receipts.
+export class CommandRejected extends Error {}
 function check(ok: unknown, reason = '状态变化了，请再试一次'): asserts ok {
-  if (!ok) throw Error(reason)
+  if (!ok) throw new CommandRejected(reason)
 }
+const airborneSeconds = (b: Ball) => (b.vy + Math.sqrt(b.vy * b.vy + 8 * b.y)) / 4
+export const restAt = (b: Ball) => (b.at ? b.at + Math.ceil(airborneSeconds(b) * 1000) + 1000 : 0)
 // x is in stage widths from the seam; y is in stage heights above the floor.
 // Horizontal speed is constant in flight and decreases linearly on the ground.
 export function sample(b: Ball, now: number) {
   if (!b.at) return { x: b.x, y: 0, rolling: false, ended: true }
   const t = Math.max(0, (now - b.at) / 1000),
-    flight = (b.vy + Math.sqrt(b.vy * b.vy + 8 * b.y)) / 4
+    flight = airborneSeconds(b)
   const roll = clamp(t - flight, 0, 1)
-  const x = clamp(b.x + b.vx * (Math.min(t, flight) + 0.28 * roll * (1 - roll / 2)), -0.96, 0.96)
+  const landing = b.x + b.vx * flight
+  // Rolling can approach the seam but must not start a second hand-off.
+  const distance =
+    landing * b.vx < 0
+      ? Math.sign(b.vx) * Math.min(Math.abs(landing) * 0.7, Math.abs(b.vx) * 0.14)
+      : b.vx * 0.14
+  const x = clamp(b.x + b.vx * Math.min(t, flight) + distance * roll * (2 - roll), -0.96, 0.96)
   const y =
     t < flight
       ? Math.max(0, b.y + b.vy * t - 2 * t * t)
       : 0.085 * Math.max(0, Math.sin(roll * 10)) * (1 - roll) ** 4
-  return { x, y, rolling: t >= flight && roll < 1, ended: roll >= 1 }
+  const ended = now >= restAt(b)
+  return { x, y, rolling: t >= flight && !ended, ended }
 }
 export function petAt(w: World, t: number) {
   const j = w.trip
@@ -76,7 +87,10 @@ function back(w: World, t: number) {
 }
 export function advance(w: World, t: number) {
   let dirty = false
-  if (w.ball.at && sample(w.ball, t).ended) {
+  // A local throw just before the deadline must settle before the pet carries
+  // the ball home. Use the original deadline even after a long suspension.
+  const canReturnAt = Math.max(w.returnAt, restAt(w.ball), w.trip?.end ?? 0)
+  if (w.ball.at && t >= restAt(w.ball)) {
     w.ball = still(sample(w.ball, t).x)
     dirty = true
   }
@@ -85,8 +99,8 @@ export function advance(w: World, t: number) {
     w.trip = null
     dirty = true
   }
-  if (!w.trip && w.returnAt && w.returnAt <= t) {
-    back(w, w.returnAt)
+  if (!w.trip && w.returnAt && canReturnAt <= t) {
+    back(w, canReturnAt)
     advance(w, t)
     dirty = true
   }
@@ -122,8 +136,11 @@ export function perform(w: World, actor: Side, a: Action, t: number, id: string)
       const original = side(w.trip.from),
         priorReturn = w.trip.priorReturn
       w.pet = near(p.x)
-      if (original === side(w.pet)) w.returnAt = priorReturn
       w.trip = { kind: 'chase', from: current, start: t, end: t + 670, priorReturn }
+      w.returnAt = original === side(w.pet) ? priorReturn : priorReturn ? 0 : w.trip.end + 180000
+    } else if (!w.trip && w.returnAt && w.returnAt <= t) {
+      // A manual stop can release a deferred return earlier than natural rest.
+      back(w, t)
     }
   } else {
     check(own && !w.trip && !w.ball.at, '等线团停下再试试')
@@ -137,14 +154,14 @@ export function perform(w: World, actor: Side, a: Action, t: number, id: string)
         at: t + 90,
       }
       const goal = sample(w.ball, t + 3000).x
-      travel(w, 'chase', near(goal), t + 420, t + 2310)
+      if (side(goal) !== actor) travel(w, 'chase', near(goal), t + 420, t + 2310)
     } else if (a.kind === 'place') {
       check(Number.isFinite(a.x) && side(a.x) === actor)
       w.pet = clamp(Math.abs(a.x), 0.13, 0.86) * (actor ? 1 : -1)
     } else if (a.kind === 'home') {
       check(w.returnAt, '已经在家啦')
       back(w, t)
-    } else throw Error('未知操作')
+    } else throw new CommandRejected('未知操作')
   }
   w.rev++
   return

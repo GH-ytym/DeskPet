@@ -1,6 +1,6 @@
 import type { LocalState, View } from '../../../../packages/protocol/messages'
 import { landscape, icon, pet } from './art'
-import { actionable, localDate, quickTimes } from '../main/reminders'
+import { actionable, canSuggest, dayKey, localDate, quickTimes } from '../main/reminders'
 export const esc = (v: string) => v.replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';')
 export const btn = (id: string, html: string, cls = 'secondary') =>
   '<button data-do="' + id + '" class="' + cls + '">' + html + '</button>'
@@ -31,6 +31,8 @@ type PanelState = {
   code: string
   notice: string
   confirmLeave: boolean
+  reminderId: string
+  week: boolean
   editing: string
   records: () => LocalState['memories']
   escSide: () => string
@@ -48,6 +50,7 @@ export function panelContent(tab: number, state: PanelState) {
     code,
     notice,
     confirmLeave,
+    week,
     editing,
     records,
     escSide,
@@ -80,7 +83,7 @@ export function panelContent(tab: number, state: PanelState) {
       ) +
       '<h2>把球甩向' +
       (view.side === 0 ? '右边 →' : '左边 ←') +
-      '</h2><p>松手的速度决定它飞多远，落地滚动时点一下就能停住。<br>不想打扰对方？点一下底部的红薯，把大的那半送过去。</p><div class="actions">' +
+      '</h2><p>轻点球就能传过去，也能甩出。滚动时点一下就能停住。<br>不想打扰对方？点一下底部的红薯，把大的那半送过去。</p><div class="actions">' +
       btn('fold', '回到桌角 ' + icon('down'), 'primary') +
       btn('home', '送线团回窝') +
       '</div>'
@@ -93,63 +96,92 @@ export function panelContent(tab: number, state: PanelState) {
       )
     if (view)
       return `<h2>${esc(local.name)} 与 ${esc(view.partner)}</h2><p>本机位于${escSide()}。跨屏时向${view.side === 0 ? '右' : '左'}侧抛球。</p>
- <div class="row"><span class="grow">对方的环境状态</span><strong>${mood[view.mood]}</strong></div>
+ <div class="row"><small id="latency" class="grow"></small>${btn('reset-ping', '重新计时', 'time-chip')}</div>
+ <div class="row"><span class="grow">对方的环境状态</span><strong>${esc(mood[view.mood] || '未共享状态')}</strong></div>
  <label><input id="presence" type="checkbox" ${local.share ? 'checked' : ''}>允许共享本机粗略状态</label>
  <p>只按白天 / 夜间和离开 5 分钟自动更新。默认关闭，不发送软件、屏幕、已读或专注状态。</p>
  <small>本地档案：${esc(profile)}</small>
  <div class="actions">${btn('leave', confirmLeave ? '确认解除并清除本机共享记录' : '解除配对', 'warn')}${btn('quit', '退出桌宠')}</div>`
     return `<h2>连接另一个桌角</h2><div class="row"><input id="name" maxlength="14" value="${esc(local.name)}" aria-label="自己的昵称">${btn('name', '保存昵称')}</div>
- ${request ? '<div class="status">' + esc(guest) + ' 申请加入你的小窝<div class="actions">' + btn('approve', '确认配对', 'primary') + btn('cancel', '拒绝') + '</div></div>' : code ? '<div class="row"><div class="grow"><small>一次性邀请码 · 5 分钟有效</small><div class="code">' + code + '</div></div>' + btn('copy', icon('copy') + '复制') + btn('cancel', '取消') + '</div>' : notice ? '<div class="status">' + esc(notice) + ' ' + btn('cancel', '取消') + '</div>' : '<div class="actions">' + btn('invite', '生成邀请码', 'primary') + '<span class="sub">或输入对方的 8 位数字</span></div><div class="row"><input id="join" inputmode="numeric" maxlength="8" placeholder="输入配对码">' + btn('join', '申请加入 ' + icon('arrow'), 'secondary') + '</div>'}
+ ${request ? '<div class="status">' + esc(guest) + ' 申请加入你的小窝<div class="actions">' + btn('approve', '确认配对', 'primary') + btn('cancel', '拒绝') + '</div></div>' : code ? '<div class="row"><div class="grow"><small>一次性邀请码 · <span id="expires">5 分钟有效</span></small><div class="code">' + esc(code) + '</div></div>' + btn('copy', icon('copy') + '复制') + btn('cancel', '取消') + '</div>' : notice ? '<div class="status">' + esc(notice) + ' ' + btn('cancel', '取消') + '</div>' : '<div class="actions">' + btn('invite', '生成邀请码', 'primary') + '<span class="sub">或输入对方的 8 位数字</span></div><div class="row"><input id="join" inputmode="numeric" maxlength="8" placeholder="输入配对码">' + btn('join', '申请加入 ' + icon('arrow'), 'secondary') + '</div>'}
  <p>请先核对彼此的昵称。邀请码仅通过你信任的方式发送。</p><small>本地档案：${esc(profile)}</small> ${btn('quit', '退出桌宠', '')}`
   }
   function care() {
     const m = records().find((x) => x.id === editing)
-    const due = records().find((x) => actionable(x, Date.now()))
-    const suggestion =
-      due && !view && !local.focus
-        ? '<div class="status">提醒：' +
-          esc(due.text) +
-          '<div class="actions">' +
-          btn('skip:' + due.id, '知道了') +
-          btn('later:' + due.id, '稍后') +
-          '</div></div>'
-        : due && view && !local.focus
-          ? `<div class="status"><b>${esc(due.text)}</b><br>这是你记下的事。要让线团带一份${/面试|考试|答辩/.test(due.text) ? '星结好运' : '热乎的红薯'}吗？<div class="actions">${btn('gift:' + due.id, '送给 ' + esc(view.partner), 'primary')}${btn('later:' + due.id, '稍后')}${btn('skip:' + due.id, '这次不用')}</div></div>`
-          : ''
+    const due =
+      !local.focus &&
+      !m &&
+      records()
+        .sort((a, b) => Number(b.id === state.reminderId) - Number(a.id === state.reminderId))
+        .find((x) => actionable(x, Date.now()) && (!x.partnerCare || x.offered))
+    let suggestion = ''
+    if (due) {
+      const partner = view && canSuggest(due, view.room, Date.now()) ? esc(view.partner) : ''
+      const template = /面试|考试|答辩/.test(due.text) ? '星结好运' : '大的那半红薯'
+      suggestion = `<div class="status"><b>提醒：${esc(due.text)}</b>
+      ${partner ? `<p>只送出「${template}」，不附上备忘。</p>` : ''}
+      <details><summary>为什么提醒我？</summary>你在本机设置了 ${date(due.due)} 的${due.partnerCare ? '关怀建议' : '私人提醒'}。${btn('edit:' + due.id, '改期') + btn('delete:' + due.id, '删除')}</details>
+      <div class="actions">${partner ? btn('gift:' + due.id, '送' + template + '给 ' + partner, 'primary') : ''}
+      ${btn('later:' + due.id, '稍后') + btn('skip:' + due.id, partner ? '这次不用' : '知道了')}</div></div>`
+    }
     return (
       suggestion +
       `<h2>${m ? '编辑这件事' : '有什么想记住的事？'}</h2>
- <textarea maxlength="200" aria-label="提醒内容" id="memory" placeholder="例如：小雨下周三面试，前一天晚上 8 点提醒我">${esc(m?.text || '')}</textarea>
- <div class="row">${btn('parse', icon('clock') + '本机提取时间')}${ai ? btn('model', icon('spark') + '模型提取') : ''}<small>${ai ? '可选外部模型' : '本机规则 · 无需密钥'}</small></div>
- <div class="quick-times" role="group" aria-label="快捷选择时间">${quickTimes.map((label, i) => btn('quick:' + i, label, 'time-chip')).join('')}</div>
- <label>确认提醒时间 <input style="width:226px" id="due" type="datetime-local" value="${m ? localDate(new Date(m.due)) : ''}"></label>
- <div class="actions">${btn('save', m ? '保存修改' : '确认记下', 'primary')}${btn('log', '查看手记')}</div>
- <small>${local.room && !connected ? '离线可用 · 保存在本机，不会自动发送。' : view ? '仅本机保存，不发送提醒原文。' : '未配对时只记给自己，配对后单独管理。'} 到点只给本人建议。</small>`
+      <textarea maxlength="200" aria-label="提醒内容" id="memory" placeholder="小雨下周三面试，前一天晚上八点提醒我">${esc(m?.text || '')}</textarea>
+      <div class="extract">${btn('parse', icon('clock') + '本机提取时间')}${ai ? btn('model', icon('spark') + '提取选中文字') : ''}<small>${ai ? '先选中，再授权' : '仅在本机处理'}</small></div>
+      <small id="candidate" role="status"></small>
+      <div class="quick-times" role="group" aria-label="快捷选择时间">${quickTimes.map((label, i) => btn('quick:' + i, label, 'time-chip')).join('')}</div>
+      <label>提醒时间 <input id="due" type="datetime-local" value="${m ? localDate(new Date(m.due)) : ''}"></label>
+      <label id="partner-opt" ${local.room ? '' : 'hidden'}><input id="partner-care" type="checkbox" ${m?.partnerCare ? 'checked' : ''}>到时建议我给「${esc(view?.partner || '当前伙伴 · 离线')}」送一份心意</label>
+      <label id="event-opt" ${m?.partnerCare ? '' : 'hidden'}>事件日期 <input id="event" type="date" value="${esc(m?.eventDate || '')}"><small>可选 · 提前一天或更早提醒</small></label>
+      <div class="actions">${btn('save', m ? '保存修改' : '确认记下', 'primary')}${btn('log', '查看手记')}</div>
+      <small>仅保存在本机，不会自动发送。${view ? '关怀建议 8–22 点每天最多一次，私人提醒按设定时间。' : '未选对象时只提醒自己。'}${m?.zone ? '原时区：' + esc(m.zone) + '，当前显示本机时间。' : ''}</small>`
     )
   }
   function diary() {
     const list = records()
-    const events = local.events.filter(
-      (e) =>
-        e.room === (local.room || '') &&
-        new Date(e.at).toDateString() === new Date().toDateString(),
-    )
+    const start = new Date()
+    start.setHours(0, 0, 0, 0)
+    if (week) start.setDate(start.getDate() - 6)
+    const history = local.events.filter((e) => e.room === (local.room || ''))
+    const events = history.filter((e) => e.at >= +start && e.at <= Date.now())
     const sent = events.filter((e) => e.text.startsWith('送出')).length,
-      got = events.filter((e) => e.text.startsWith('收到')).length
-    return (
-      `<h2>今天的生活小结</h2><div class="status">${sent || got ? '今天' + (sent ? '送出 ' + sent + ' 份心意' : '') + (got ? (sent ? '，' : '') + '收到 ' + got + ' 份暖意' : '') + '。' : '今天的小窝很安静。'}还有 ${list.filter((m) => !m.done && m.due > Date.now()).length} 件事等你记挂。</div>
- <div class="row"><b class="grow">我的备忘</b>${btn('care', '＋ 记一件事')}</div>` +
-      list
+      got = events.length - sent
+    const days = new Set(events.map((e) => dayKey(e.at))).size
+    const summary = events.length
+      ? `${week ? '有 ' + days + ' 天有收发记录。' : ''}送出 ${sent} 份心意，收到 ${got} 份暖意。`
+      : '小窝很安静。'
+    const inbox = local.received?.length
+    const archive = local.memories.filter((x) => x.room !== (local.room || ''))
+    return `<div class="diary-head"><h2>${week ? '近七天' : '今天'}的生活小结</h2>${btn('period', week ? '看今天' : '近七天', 'time-chip')}</div>
+      <div class="digest"><div>${summary}<br><small>还有 ${list.filter((m) => !m.done && m.due > Date.now()).length} 件事等你记挂。</small></div><div class="animal">${pet}</div></div>
+      ${inbox ? `<div class="row"><span class="grow">有心意在食盒里保温</span>${local.focus ? '结束专注后可查看' : btn('next', '打开食盒')}</div>` : ''}
+      <div class="row"><b class="grow">我的备忘</b>${btn('care', '＋ 记一件事')}</div>
+      ${list
         .map(
-          (m) =>
-            `<div class="row"><div class="grow">${esc(m.text)}<p>${date(m.due)} · ${m.done ? '已结束' : m.due > Date.now() ? '待提醒' : '已到期'}</p></div>${m.done ? '' : btn('skip:' + m.id, icon('check'))}${btn('edit:' + m.id, icon('edit'))}${btn('delete:' + m.id, icon('trash'))}</div>`,
+          (
+            m,
+          ) => `<div class="row"><div class="grow">${esc(m.text)}<p>${date(m.due)} · ${m.done ? '已结束' : m.due > Date.now() ? (m.partnerCare ? '关怀建议' : '待提醒') : actionable(m, Date.now()) ? '已到期' : '已过期'}${m.eventDate ? ' · 事件 ' + esc(m.eventDate) : ''}</p></div>
+        ${m.done ? '' : btn('skip:' + m.id, icon('check') + '<span class="sr">完成</span>')}
+        ${btn('edit:' + m.id, icon('edit') + '<span class="sr">编辑</span>') + btn('delete:' + m.id, icon('trash') + '<span class="sr">删除</span>')}</div>`,
         )
-        .join('') +
-      (events.length ? '<h2>今天的片段</h2>' : '') +
-      events.map((e) => '<p>' + date(e.at) + '　' + esc(e.text) + '</p>').join('') +
-      '<small>仅汇总本机实际记录的互动，不读取其他应用。</small>'
-    )
+        .join('')}
+      ${events.length ? '<h2>小窝片段</h2>' : ''}
+      ${events.map((e) => `<p class="entry">${date(e.at)}　${esc(e.text)}</p>`).join('')}
+      ${history.length ? btn('export', '导出全部收发片段', 'time-chip') : ''}
+      ${archive.length ? `<details><summary>其他配对与单人备忘 · 已暂停</summary>${archive.map((m) => `<div class="row"><span class="grow">${esc(m.text)}</span>${btn('purge:' + m.id, '删除')}</div>`).join('')}</details>` : ''}
+      <p><small>仅汇总本机实际记录的互动，不读取其他应用。导出不含私人备忘。</small></p>`
   }
-
-  return [welcome, care, diary, pairing][tab]()
+  return (
+    [welcome, care, diary, pairing][tab]() +
+    (tab === 0
+      ? '<div class="focus-row">' +
+        (local.focus
+          ? local.focusUntil
+            ? '专注到 ' + date(local.focusUntil)
+            : '正在专注'
+          : btn('timed', icon('moon') + '专注 25 分钟', 'time-chip')) +
+        '</div>'
+      : '')
+  )
 }

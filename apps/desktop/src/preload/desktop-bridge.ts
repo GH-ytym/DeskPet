@@ -16,7 +16,8 @@ const api = {
   visible: (f: (v: boolean) => void) => ipcRenderer.on('visible', (_, v) => f(v)),
   hit: (rects: number[][], lock: boolean) => ipcRenderer.send('hit', rects, lock),
   edit: (v: boolean) => ipcRenderer.send('edit', v),
-  extract: (s: string): Promise<Draft> => ipcRenderer.invoke('extract', s),
+  extract: (s: string): Promise<Draft | null> => ipcRenderer.invoke('extract', s),
+  exportDiary: (): Promise<boolean> => ipcRenderer.invoke('export-diary'),
   quit: () => ipcRenderer.send('quit'),
 }
 export type Bridge = typeof api

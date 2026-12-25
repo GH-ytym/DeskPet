@@ -128,25 +128,37 @@ export async function companion(host: HTMLElement) {
     hold = 0,
     step = 0,
     look = 0
-  let blinkAt = performance.now() + 2100
+  let blinkAt = performance.now() + 2100,
+    staticPose = ''
   canvas.addEventListener('webglcontextlost', () => {
     host.dataset.render = 'atlas'
   })
   canvas.addEventListener('webglcontextrestored', () => {
+    staticPose = ''
     host.dataset.render = 'rig'
   })
   renderer.render(world, camera)
   host.append(canvas)
   host.dataset.render = 'rig'
-  return (direction: number, distance: number, speed: number, carry: boolean, lean: number) => {
+  return (
+    direction: number,
+    distance: number,
+    speed: number,
+    carry: boolean,
+    lean: number,
+    cue: { glance: number; balance: number; bow: number; luck: boolean; sweep: number },
+  ) => {
     const now = performance.now()
     const mode = host.className
     const active = mode && mode !== 'sleep'
     if (now - last < (active || run + lift + joy + Math.abs(rate) > 0.05 ? 14 : 46)) return
+    const motion = !reduced.matches
+    const key = motion ? '' : mode + ':' + direction + ':' + carry
+    if (key && key === staticPose) return
+    staticPose = key
     const dt = Math.min(0.08, (now - last) / 1000)
     last = now
-    const motion = !reduced.matches
-    const smooth = (a: number, b: number, k = 10) => b + (a - b) * exp(-dt * k)
+    const smooth = (a: number, b: number, k = 10) => (motion ? b + (a - b) * exp(-dt * k) : b)
     const t = motion ? now / 1000 : 0
     run = smooth(run, motion ? speed : 0, 16)
     nap = smooth(nap, +(mode === 'sleep'), 5)
@@ -156,13 +168,20 @@ export async function companion(host: HTMLElement) {
     joy = smooth(joy, +greeted, 12)
     const wave = motion ? Math.sin(Math.max(0, (now - waveStart) / 1000 - 0.18) * 11) * joy : 0
     hold = smooth(hold, +carry)
-    look = smooth(look, lean * lift, 8)
-    const target = direction * (0.59 + run * 0.55 - nap * 0.3 - 0.08 * joy)
+    look = smooth(look, motion ? lean * lift : 0, 8)
+    const target =
+      direction * (0.59 + run * 0.55 - nap * 0.3 - 0.08 * joy) +
+      0.16 * cue.glance -
+      0.42 * cue.sweep
     // Critically damped yaw, never mirror or restart a take when changing sides.
     const delta = yaw - target,
       v = rate + 14 * delta
     yaw = target + (delta + v * dt) * exp(-14 * dt)
     rate = (rate - v * 14 * dt) * exp(-14 * dt)
+    if (!motion) {
+      yaw = target
+      rate = 0
+    }
     model.rotation.y = yaw
     if (speed > 0) step = (distance * 2 * PI) / 130
     const stride = sin(step) * run,
@@ -170,14 +189,22 @@ export async function companion(host: HTMLElement) {
     const breath = sin(2.45 * t) * 0.019
     model.position.y = bounce + 0.042 * joy + 0.026 * wave
     model.scale.y = 1 + breath - 0.16 * nap + 0.07 * lift
-    Spine.rotation.x = rest + 0.19 * run + 0.035 * nap - 0.04 * joy
+    Spine.rotation.x =
+      rest + 0.19 * run + 0.035 * nap - 0.04 * joy + cue.bow * (cue.luck ? 0.2 : 0.12)
     Spine.rotation.z = 0.095 * stride
     Spine.rotation.y = look * 0.26 + 0.04 * stride
     Head.position.z = 0.79 - 0.199 * nap + 0.046 * joy
     Head.rotation.x =
       -0.12 * run + 0.058 * nap + breath * 1.7 - 0.09 * joy + 0.08 * hold * sin(t * 8)
     Head.rotation.y = 0.063 * sin(1.79 * t) + direction * (-0.19 * nap + 0.183 * joy) - 0.14 * look
-    Head.rotation.z = -yaw * 0.43 + 0.09 * sin(t * 1.25) * (1 - nap) + rate * 0.018
+    Head.rotation.z =
+      -yaw * 0.43 +
+      0.09 * sin(t * 1.25) * (1 - nap) +
+      rate * 0.018 +
+      0.18 * cue.glance +
+      0.32 * cue.sweep
+    Head.rotation.y += 0.14 * cue.balance
+    Head.rotation.x += 0.09 * cue.bow
     Mouth.position.y = -0.694 - 0.177 * joy
     Mouth.scale.z = 0.3 + 0.7 * joy
     if (now > blinkAt + 190) blinkAt = now + 2400 + Math.random() * 3200
@@ -206,7 +233,9 @@ export async function companion(host: HTMLElement) {
           0.25 * joy +
           0.44 * lift -
           0.76 * salute -
-          0.13 * nap,
+          0.13 * nap -
+          s * 0.33 * cue.balance -
+          0.52 * cue.bow,
         s * (0.26 * hold - 0.29 * lift + 0.11 * (joy - salute)),
         s * (0.778 * salute + (near ? 0.108 * wave : 0)),
         'ZYX',
@@ -215,12 +244,13 @@ export async function companion(host: HTMLElement) {
       forearm.copy(arm.quaternion).invert().multiply(palm)
       wrist.quaternion.identity().slerp(forearm, salute)
     }
-    Ribbon.rotation.y = 0.1 * sin(4 * t) + 0.2 * run + 0.08 * stride
+    Ribbon.rotation.y =
+      0.1 * sin(4 * t) + 0.2 * run + 0.08 * stride + (cue.luck ? 0.33 * cue.bow : 0)
     for (let i = 0; i < 4; i++) {
       const b = joints['Tail' + i]
       const bend =
         0.053 * sin(t * 2.45 - i * 0.64) - 0.085 * run + 0.052 * run * sin(step * 2 - i * 0.81)
-      b.rotation.set(bend, 0, 0.066 * sin(t * 1.84 - i * 0.55) - 0.009 * rate)
+      b.rotation.set(bend, 0, 0.066 * sin(t * 1.84 - i * 0.55) - 0.009 * rate + 0.22 * cue.sweep)
       b.quaternion.slerp(direction > 0 ? tuckLeft[i] : tuckRight[i], nap)
     }
     renderer.render(world, camera)

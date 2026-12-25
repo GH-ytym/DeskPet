@@ -1,7 +1,7 @@
 import { _electron as electron } from 'playwright-core'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { strict as assert } from 'node:assert'
 const dir = resolve('.data/smoke-' + Date.now())
@@ -15,11 +15,30 @@ const env = {
   DESKPET_SERVER: 'ws://127.0.0.1:' + port + '/world',
 }
 delete env.ELECTRON_RUN_AS_NODE
-const proc = spawn(process.execPath, ['dist/server.cjs'], { env, windowsHide: true })
-proc.stderr.pipe(process.stderr)
+delete env.CARE_MODEL
+delete env.CARE_API_KEY
+function service() {
+  const server = spawn(
+    process.execPath,
+    [process.env.PACKAGED === '1' ? 'release/DeskPet/server.cjs' : 'dist/server.cjs'],
+    { env, windowsHide: true },
+  )
+  server.stderr.pipe(process.stderr)
+  return server
+}
+let proc = service()
 const apps = []
 const renderErrors = []
 const pause = (t) => new Promise((r) => setTimeout(r, t))
+async function waitLocal(page, predicate) {
+  const until = Date.now() + 8000
+  while (Date.now() < until) {
+    const local = await page.evaluate(async () => (await window.desk.init()).local)
+    if (predicate(local)) return local
+    await pause(100)
+  }
+  throw new Error('Timed out waiting for ' + predicate)
+}
 async function launch(id) {
   const binary = process.env.PACKAGED === '1' ? resolve('release/DeskPet/DeskPet.exe') : undefined
   const app = await electron.launch({
@@ -78,7 +97,33 @@ try {
   await b.locator('#pet').waitFor({ timeout: 4500 })
   await pause(1800)
   assert.equal(await a.locator('#pet').isVisible(), false)
+  // Return by tapping, then stop a moving ball with an actual pointer before it comes to rest.
+  await b.click('#ball')
+  await a.locator('#ball').waitFor()
+  await pause(650)
+  const moving = await a.locator('#ball').boundingBox()
+  await a.mouse.click(moving.x + 18, moving.y + 18)
+  await pause(140)
+  const stopped = await a.locator('#ball').boundingBox()
+  await pause(350)
+  assert.ok(
+    Math.abs((await a.locator('#ball').boundingBox()).x - stopped.x) < 1,
+    'point-stop did not stick',
+  )
+  await a.locator('#pet').waitFor()
+  await pause(1150)
+  const actor = await a.locator('#pet').boundingBox()
+  await a.mouse.move(actor.x + 56, actor.y + 45)
+  await a.mouse.down()
+  await a.mouse.move(actor.x + 112, actor.y + 4, { steps: 4 })
+  await a.mouse.up()
+  await pause(400)
+  assert.ok((await a.locator('#pet').boundingBox()).x > actor.x + 30, 'drag placement failed')
+  await a.click('#ball')
+  await b.locator('#pet').waitFor()
+  await pause(1800)
   await a.click('#focus')
+  const firstGift = Date.now()
   await b.click('#share')
   await pause(2800)
   assert.equal(await a.locator('#reveal').isVisible(), false)
@@ -96,6 +141,22 @@ try {
   await click(a, 'save')
   await a.getByText('明天晚上8点面试').waitFor()
   await a.screenshot({ path: '.data/diary.png', omitBackground: true })
+  // Change the source, verify it gets a fresh identity, then delete it without ever sending.
+  await click(a, 'care')
+  await a.fill('#memory', '明早九点体检')
+  assert.equal(await a.isDisabled('#partner-care'), true)
+  await click(a, 'parse')
+  await click(a, 'save')
+  const row = a.locator('.row').filter({ hasText: '明早九点体检' })
+  const oldId = await row.locator('[data-do^="edit:"]').getAttribute('data-do')
+  await click(a, oldId)
+  await a.fill('#memory', '明早九点改期')
+  await click(a, 'quick:0')
+  await click(a, 'save')
+  const changed = a.locator('.row').filter({ hasText: '明早九点改期' })
+  assert.notEqual(await changed.locator('[data-do^="edit:"]').getAttribute('data-do'), oldId)
+  await changed.locator('[data-do^="delete:"]').click()
+  await waitLocal(a, (l) => l.memories.length === 1 && !l.pending && l.events.length === 1)
   await click(a, 'tab:3')
   await a.check('#presence')
   await b.click('#house')
@@ -118,8 +179,9 @@ try {
   await a2.getByText('明天晚上8点面试').waitFor()
   // Queue a real gift during focus. A disconnected inbox must not block a local reminder.
   await a2.click('#focus')
+  await pause(Math.max(0, firstGift + 10600 - Date.now()))
   await b.click('#share')
-  await a2.waitForFunction(async () => Boolean((await window.desk.init()).local.received?.length))
+  await waitLocal(a2, (l) => l.received?.length === 1 && !!l.plate && l.focus)
   await a2.click('#remember')
   await click(a2, 'care')
   await a2.fill('#memory', '起身活动一下')
@@ -145,9 +207,68 @@ try {
   assert.equal(await a2.locator('[data-do^="gift:"]').count(), 0)
   await a2.getByText('稍后', { exact: true }).click()
   await a2.getByText('30 分钟后再提醒').waitFor()
+  // Restore the very same service, not a mocked renderer. Existing plate is not overwritten.
+  proc = service()
+  await a2.locator('#network:not(.off)').waitFor({ state: 'attached' })
+  await b.locator('#network:not(.off)').waitFor({ state: 'attached' })
+  await a2.click('#remember')
+  await click(a2, 'period')
+  await a2.getByText('近七天的生活小结').waitFor()
+  await click(a2, 'next')
+  await a2.locator('#reveal').waitFor()
+  await waitLocal(a2, (l) => l.events.filter((e) => e.text.startsWith('收到')).length === 2)
+  await a2.click('#reveal')
+  const tomorrow = new Date()
+  tomorrow.setDate(tomorrow.getDate() + 2)
+  tomorrow.setHours(10, 0, 0, 0)
+  await a2.clock.setFixedTime(tomorrow)
+  await a2.click('#remember')
+  await click(a2, 'care')
+  await a2.fill('#memory', '阿禾面试')
+  await a2.check('#partner-care')
+  await click(a2, 'quick:0')
+  await click(a2, 'save')
+  await a2.getByText('阿禾面试').waitFor()
+  await a2.click('#focus')
+  await a2.clock.setFixedTime(new Date(+tomorrow + 11 * 60000))
+  await pause(1300)
+  assert.equal(await a2.locator('#toast.due').isVisible(), false)
+  await a2.click('#focus')
+  await a2.click('#toast.due')
+  await a2.getByText('为什么提醒我？').waitFor()
+  await a2.screenshot({ path: '.data/suggestion.png', omitBackground: true })
+  assert.equal(
+    (await b.evaluate(async () => (await window.desk.init()).local.received))?.length || 0,
+    0,
+  )
+  await a2.locator('[data-do^="gift:"]').dblclick()
+  await b.locator('#reveal').waitFor()
+  await waitLocal(a2, (l) => l.memories.some((m) => m.text === '阿禾面试' && m.done))
+  const peer = await b.evaluate(async () => (await window.desk.init()).local)
+  assert.equal(peer.plate.template, 'luck')
+  assert.equal(peer.events.filter((x) => x.text.startsWith('收到')).length, 1)
+  assert.ok(!JSON.stringify(peer).includes('阿禾面试'))
+  await a2.click('#remember')
+  const exportFile = resolve(dir, 'diary.txt')
+  await apps.at(-1).evaluate(({ dialog }, filePath) => {
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath })
+  }, exportFile)
+  await click(a2, 'export')
+  await a2.getByText('已导出收发片段，不含备忘').waitFor()
+  const diary = readFileSync(exportFile, 'utf8')
+  assert.ok(diary.includes('送出 · 星结好运'))
+  assert.doesNotMatch(diary, /阿禾面试|起身活动|明天晚上/)
+  await click(a2, 'tab:3')
+  await click(a2, 'leave')
+  await click(a2, 'leave')
+  await a2.locator('[data-do="invite"]').waitFor()
+  await waitLocal(b, (l) => !l.room)
+  const after = await a2.evaluate(async () => (await window.desk.init()).local)
+  assert.ok(!after.plate && !after.events.length && !after.pending && !after.share)
+  assert.ok(after.memories.every((x) => x.done && !x.partnerCare))
   assert.deepEqual(renderErrors, [])
   console.log(
-    'PASS: 2 Electron windows / pairing / throw / pet / focus / delivery / diary / offline reminder',
+    'PASS: 2 Electron windows / pairing / throw + tap + stop / drag / focus / delivery / offline + reconnect / consent / unlink',
   )
 } finally {
   for (const app of apps) await app.close().catch(() => app.process().kill())

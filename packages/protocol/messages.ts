@@ -35,6 +35,10 @@ export type Memory = {
   id: string
   text: string
   due: number
+  eventDate?: string
+  zone?: string
+  partnerCare?: boolean
+  snoozed?: boolean
   offered: boolean
   done: boolean
   room: string
@@ -46,6 +50,9 @@ export type LocalState = {
   memories: Memory[]
   events: { at: number; text: string; room: string }[]
   seen: string[]
+  lastSuggestion?: string
+  focusUntil?: number
+  inboxPaused?: boolean
   pending?: Command
   pendingAt?: number
   source?: string
@@ -53,5 +60,11 @@ export type LocalState = {
   received?: Gift[]
   plate?: Gift
 }
-export type Draft = { text: string; date: string }
+export type Draft = {
+  subjectLabel: string
+  eventKind: string
+  dateText: string
+  reminderText: string
+  uncertainties: string[]
+}
 export type Initial = { local: LocalState; endpoint: string; profile: string; ai: boolean }

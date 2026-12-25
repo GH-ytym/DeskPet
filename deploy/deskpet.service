@@ -1,0 +1,25 @@
+[Unit]
+Description=Within Reach shared world
+After=network.target
+
+[Service]
+Type=simple
+User=deskpet
+Group=deskpet
+StateDirectory=deskpet
+StateDirectoryMode=0700
+WorkingDirectory=/opt/deskpet
+Environment=HOST=127.0.0.1
+Environment=PORT=4186
+Environment=DATA_DIR=/var/lib/deskpet
+ExecStart=/usr/bin/node /opt/deskpet/server.cjs
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

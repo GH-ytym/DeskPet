@@ -4,21 +4,23 @@ import {
   clamp,
   petAt,
   side,
-  type World,
-  type Gift,
-  type Side,
+  advance,
+  perform,
 } from '../../../../packages/world/simulation'
 import type { Action, View } from '../../../../packages/protocol/messages'
 import { companion } from './companion'
-import { pet, potato } from './art'
+import { pet } from './art'
+import { placeX, tapPass } from './stage-motion'
+import { pos, present } from './delivery-scene'
+export { practice, receive, clearGift } from './delivery-scene'
+
 const el = (id: string) => document.getElementById(id)!
 const stage = el('stage'),
   actor = el('pet'),
   ball = el('ball'),
   bed = el('nest'),
-  cargo = el('cargo'),
-  crumb = el('crumb'),
   reveal = el('reveal')
+const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 actor.innerHTML = pet
 actor.dataset.render = 'atlas'
 let pose: Awaited<ReturnType<typeof companion>> | undefined
@@ -26,54 +28,25 @@ companion(actor)
   .then((render) => (pose = render))
   .catch((error) => console.warn('Using illustrated fallback', error))
 actor.title = '摸摸我 · 按住拖动'
-ball.title = '快速往交界处甩出，滚动时点住'
-let standalone = fresh()
+const standalone = fresh()
 let happy = 0,
-  lastTouch = Date.now(),
-  lastHit = '',
-  active: Gift | undefined
+  lastTouch = performance.now(),
+  lastHit = ''
 let drag:
   | {
       node: HTMLElement
+      pointer: number
+      room?: string
       x: number
       y: number
+      origin: number
       start: number
       startY: number
-      at: number
       moves: number[][]
     }
   | undefined
 const width = () => stage.offsetWidth
-const pos = (e: HTMLElement, x: number, h = 0) => {
-  e.style.left = x + 'px'
-  e.style.bottom = 57 + h + 'px'
-}
-const sprite = (e: HTMLElement, key: string, html: string) => {
-  if (e.dataset.asset !== key) {
-    e.dataset.asset = key
-    e.innerHTML = html
-  }
-}
-const piece = (g: Gift, large = true) =>
-  potato(large, g.cut) + (g.template === 'luck' && large ? '<span class="star">★</span>' : '')
-const box = '<i class="box"></i>'
-export function clearGift() {
-  active = undefined
-  reveal.dataset.asset = ''
-}
-let restored = false
-export function receive(g: Gift, quiet = false) {
-  active = g
-  restored = quiet
-  if (!quiet) happy = Date.now() + 1200
-}
-export function practice() {
-  const t = Date.now()
-  standalone.shares = [
-    { id: String(t), cut: 0, template: 'sweet', route: 'box', from: 0, at: t, arrives: t + 2100 },
-  ]
-  setTimeout(() => receive(standalone.shares[0]), 2100)
-}
+
 export function stageControls(
   current: () => {
     view: View | null
@@ -81,34 +54,35 @@ export function stageControls(
     focus: boolean
     paired: boolean
     connected: boolean
+    visible: boolean
+    waiting: boolean
   },
   act: (a: Action) => void,
   notify: (s: string) => void,
 ) {
-  const world = () => current().view?.world || standalone
-  const me = () => current().view?.side ?? 0
-  const sx = (x: number) => width() * (x + (me() === 0 ? 1 : 0))
-  const logical = (v: number) => v / width() - (me() === 0 ? 1 : 0)
-  const dispatch = (a: Action) => {
-    if (current().view) act(a)
-    else notify('先到小窝配对，再和对方一起玩球')
-  }
   function pick(e: PointerEvent, node: HTMLElement) {
     if (e.button !== 0 || drag) return
-    lastTouch = Date.now()
-    if (node === ball && world().ball.at) {
-      dispatch({ kind: 'stop' })
+    const { view, visible, paired, now } = current()
+    if (!visible || (paired && !view)) return
+    lastTouch = performance.now()
+    const world = view?.world ?? standalone
+    if (node === ball && world.ball.at) {
+      if (view) act({ kind: 'stop' })
+      else if (sample(world.ball, now).rolling) perform(standalone, 0, { kind: 'stop' }, now, '')
       return
     }
-    if (world().trip) return
+    if (world.trip || world.ball.at) return
     const c = node.getBoundingClientRect()
+    const x = c.x + c.width / 2
     drag = {
       node,
-      x: c.x + c.width / 2,
+      pointer: e.pointerId,
+      room: view?.room,
+      x,
       y: node === ball ? 0 : 5,
+      origin: x,
       start: e.clientX,
       startY: e.clientY,
-      at: performance.now(),
       moves: [[e.clientX, e.clientY, performance.now()]],
     }
     node.setPointerCapture(e.pointerId)
@@ -116,28 +90,44 @@ export function stageControls(
   actor.onpointerdown = (e) => pick(e, actor)
   ball.onpointerdown = (e) => pick(e, ball)
   window.addEventListener('pointermove', (e) => {
-    if (!drag) return
-    drag.x = clamp(e.clientX, 12, width() - 12)
-    drag.y = clamp(
-      drag.node === actor ? drag.startY - e.clientY + 5 : innerHeight - e.clientY - 73,
-      0,
-      89,
-    )
-    const t = performance.now()
-    drag.moves.push([e.clientX, e.clientY, t])
+    if (!drag || e.pointerId !== drag.pointer) return
+    const x = drag.origin + e.clientX - drag.start
+    const bank = current().view?.side ?? 0
+    drag.x =
+      drag.node === actor
+        ? (placeX(width(), bank, x) + 1 - bank) * width()
+        : clamp(x, 12, width() - 12)
+    drag.y = clamp(drag.startY - e.clientY + (drag.node === actor ? 5 : 0), 0, 89)
+    drag.moves.push([e.clientX, e.clientY, performance.now()])
     if (drag.moves.length > 24) drag.moves.shift()
   })
-  window.addEventListener('pointerup', (e) => {
+  function cancel() {
     const d = drag
     drag = undefined
-    if (!d) return
-    const x = logical(d.x)
+    if (d?.node.hasPointerCapture(d.pointer)) d.node.releasePointerCapture(d.pointer)
+  }
+  window.addEventListener('pointerup', (e) => {
+    const d = drag
+    if (!d || e.pointerId !== d.pointer) return
+    cancel()
+    const { view, visible, now, paired } = current()
+    if (
+      !visible ||
+      (paired && !view) ||
+      d.room !== view?.room ||
+      view?.world.trip ||
+      view?.world.ball.at
+    )
+      return
+    const bank = view?.side ?? 0
+    const x = d.x / width() - (1 - bank)
+    const tap = Math.hypot(e.clientX - d.start, e.clientY - d.startY) < 7
     if (d.node === actor) {
-      if (Math.hypot(e.clientX - d.start, e.clientY - d.startY) < 7) {
-        happy = Date.now() + 1000
+      if (tap) {
+        happy = performance.now() + 1000
         return
       }
-      if (current().view) dispatch({ kind: 'place', x })
+      if (view) act({ kind: 'place', x })
       else standalone.pet = x
     } else {
       const t = performance.now(),
@@ -145,16 +135,26 @@ export function stageControls(
       const seconds = Math.max(0.045, (t - m[2]) / 1000)
       const vx = (e.clientX - m[0]) / width() / seconds,
         vy = (m[1] - e.clientY) / 180 / seconds
-      if (!current().view) {
-        notify('先配对，就能把球甩到另一台电脑啦')
+      if (!view) {
+        // Keep a practice toss on this desk: no second animal or hidden handoff.
+        const target = tap ? (x > -0.5 ? -0.76 : -0.18) : clamp(x + vx * 0.7, -0.91, -0.09)
+        perform(
+          standalone,
+          0,
+          { kind: 'throw', x, y: 0, vx: (target - x) / 0.74, vy: 1.2 },
+          now,
+          '',
+        )
         return
       }
-      dispatch({ kind: 'throw', x, y: d.y / 180, vx, vy })
+      act(tap ? tapPass(bank, x) : { kind: 'throw', x, y: d.y / 180, vx, vy })
     }
   })
-  for (const type of ['blur', 'pointercancel', 'lostpointercapture'])
-    window.addEventListener(type, () => (drag = undefined))
-  reveal.onclick = () => clearGift()
+  window.addEventListener('blur', cancel)
+  for (const type of ['pointercancel', 'lostpointercapture'] as const)
+    window.addEventListener(type, (e) => {
+      if (drag?.pointer === e.pointerId) cancel()
+    })
   let prevX = 0,
     height = 0,
     velocity = 0,
@@ -163,18 +163,47 @@ export function stageControls(
     const now = performance.now()
     const dt = Math.min(0.05, (now - last) / 1000)
     last = now
-    const { view, now: t, focus, paired, connected } = current(),
-      w = world(),
-      s = me(),
+    const { view, now: t, focus, paired, connected, visible, waiting } = current(),
+      w = view?.world ?? standalone,
+      s = view?.side ?? 0,
       sign = s === 0 ? -1 : 1
     const disabled = paired && !connected
+    const low = reduced.matches
+    const span = width()
+    const sx = (x: number) => span * (x + 1 - s)
+    if (!view) advance(standalone, t)
+    if (drag && (!visible || disabled || view?.room !== drag.room || w.trip || w.ball.at)) cancel()
     const px = petAt(w, t),
       x = drag?.node === actor ? drag.x : sx(px)
     const moving = w.trip && t >= w.trip.start
-    actor.hidden = disabled || (w.trip ? focus || side(px) !== s : side(px) !== s)
+    actor.hidden = disabled || !!(w.trip && focus) || side(px) !== s
     bed.style.left = s === 0 ? '61%' : '39%'
-    const sleeping =
-      focus || (!w.trip && Date.now() - lastTouch > 24000 && Date.now() % 30000 < 11000)
+    const p = sample(w.ball, t)
+    const ballX = drag?.node === ball ? drag.x : sx(p.x)
+    ball.classList.toggle('drag', drag?.node === ball)
+    ball.title = paired ? '轻点传球 · 快速甩出 · 滚动时点停' : '轻点试球 · 配对后可以跨屏传球'
+    ball.style.setProperty('--roll', low ? '0rad' : ballX / 19 + 'rad')
+    ball.hidden = disabled || w.trip?.kind === 'carry' || side(p.x) !== s || !!(focus && w.trip)
+    pos(ball, ballX, drag?.node === ball ? drag.y : p.y * 180)
+    const idle = now - lastTouch
+    const cue = present({
+      world: w,
+      time: t,
+      clock: now,
+      side: s,
+      width: span,
+      petX: x,
+      ballX: ball.hidden ? -200 : ballX,
+      petHere: !actor.hidden,
+      paired,
+      visible: visible && !disabled,
+      quiet: focus,
+      waiting,
+      blocking: !!(drag || w.trip || w.ball.at),
+      reduced: low,
+      idle,
+    })
+    const sleeping = focus || (!w.trip && idle > 24000 && (idle - 24000) % 30000 < 11000)
     actor.className =
       drag?.node === actor
         ? 'drag'
@@ -182,11 +211,13 @@ export function stageControls(
           ? 'run'
           : w.trip?.kind === 'carry'
             ? 'weigh'
-            : !focus && Date.now() < happy
+            : !focus && now < happy
               ? 'happy'
-              : sleeping
-                ? 'sleep'
-                : ''
+              : cue.bow > 0 || cue.sweep || cue.glance
+                ? 'present'
+                : sleeping
+                  ? 'sleep'
+                  : ''
     const j = w.trip
     const dir = j ? (w.pet > j.from ? 1 : -1) : -sign
     const speed = j ? clamp(Math.min(t - j.start, j.end - t) / ((j.end - j.start) * 0.16), 0, 1) : 0
@@ -194,6 +225,8 @@ export function stageControls(
     if (held) {
       height = drag!.y
       velocity = 0
+    } else if (low) {
+      height = velocity = 0
     } else if (height > 0 || velocity) {
       velocity -= 2200 * dt
       height += velocity * dt
@@ -204,74 +237,16 @@ export function stageControls(
     }
     pos(actor, x, height)
     actor.style.setProperty('--face', String(dir))
-    if (!actor.hidden)
+    if (visible && !actor.hidden)
       pose?.(
         dir,
-        j ? Math.abs(px - j.from) * width() : 0,
+        j ? Math.abs(px - j.from) * span : 0,
         speed,
         j?.kind === 'carry',
         held ? clamp((x - prevX) / Math.max(1, dt * 600), -1, 1) : 0,
+        cue,
       )
     prevX = x
-    const p = sample(w.ball, t)
-    ball.style.setProperty('--roll', (p.x * width()) / 19 + 'rad')
-    ball.hidden = disabled || w.trip?.kind === 'carry' || side(p.x) !== s || !!(focus && w.trip)
-    pos(ball, drag?.node === ball ? drag.x : sx(p.x), drag?.node === ball ? drag.y : p.y * 180)
-    cargo.hidden = true
-    crumb.hidden = true
-    const g = w.shares.find((g) => g.from === s),
-      elapsed = g ? t - g.at : 0
-    if (g && !focus && elapsed >= 0 && elapsed < 12000 && !disabled) {
-      crumb.hidden = elapsed < 320
-      const left = g.route === 'pet' && w.trip ? w.trip.from : sign * 0.4
-      const anchor = clamp(sx(left), 65, width() - 65)
-      pos(
-        crumb,
-        elapsed < 950 ? anchor + sign * 38 : sx(sign * 0.66),
-        elapsed < 950 ? 35 + Math.sin(elapsed / 90) * 7 : 0,
-      )
-      sprite(crumb, g.id, piece(g, false))
-      crumb.className = elapsed >= 950 ? 'plate' : ''
-      if (t < g.arrives) {
-        cargo.hidden = false
-        sprite(
-          cargo,
-          g.id + (elapsed < 950 ? 'a' : 'b'),
-          g.route === 'box' && elapsed >= 950 ? box : piece(g),
-        )
-        const v = clamp((elapsed - 950) / 1100, 0, 1)
-        const dest = s === 0 ? width() + 50 : -50
-        pos(
-          cargo,
-          elapsed < 950
-            ? anchor - sign * 32
-            : g.route === 'pet'
-              ? sx(px) - sign * 23
-              : anchor + (dest - anchor) * v,
-          elapsed < 950 ? 34 - Math.sin(elapsed / 90) * 9 : 14,
-        )
-      }
-    }
-    const incoming = w.shares.find(
-      (item) => item.from !== s && item.route === 'pet' && t < item.arrives,
-    )
-    if (incoming && !actor.hidden && moving && j?.kind === 'carry') {
-      cargo.hidden = false
-      sprite(cargo, incoming.id, piece(incoming))
-      pos(cargo, x + dir * 23, 14)
-    }
-    reveal.hidden = !active || focus || disabled || !!drag || Boolean(w.trip)
-    if (active && !focus) {
-      sprite(
-        reveal,
-        active.id,
-        potato(true, active.cut, true) +
-          (active.template === 'luck' ? '<span class="star">★</span>' : '') +
-          (restored ? '' : '<span class="steam">♡</span>'),
-      )
-      pos(reveal, sx(sign * 0.57), 0)
-      reveal.title = '轻点收起'
-    }
     const rects = [el('panel'), el('toolbar'), el('toast'), actor, ball, reveal]
       .filter((n) => !n.hidden)
       .map((n) => {

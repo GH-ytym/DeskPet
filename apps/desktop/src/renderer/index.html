@@ -6,8 +6,10 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
     />
+    <meta name="color-scheme" content="light" />
     <title>咫尺 · Within Reach</title>
     <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="stage.css" />
   </head>
   <body>
     <main id="panel" hidden>
@@ -25,7 +27,7 @@
       <button id="reveal"></button>
       <div id="cargo"></div>
       <div id="crumb"></div>
-      <div id="toast" hidden></div>
+      <div role="status" aria-live="polite" id="toast" hidden></div>
       <div id="toolbar">
         <button id="house" title="打开咫尺"></button><button id="share"></button
         ><button id="focus"></button><button id="remember" title="记忆与提醒"></button>

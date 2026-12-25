@@ -1,0 +1,126 @@
+/* The food is cut from one illustration. Reuse the same jagged seam in each mask. */
+.portion {
+  display: block;
+  position: absolute;
+  inset: 0;
+  --cut: 0% 11%, 34% 45%, 43% 46%, 42% 53%, 54% 65%, 89% 100%;
+  background: url('atlas/props.png') 100% 50% / 300% 300% no-repeat;
+  clip-path: polygon(var(--cut), 100% 100%, 100% 0%, 0% 0%);
+}
+.portion.notch {
+  --cut: 0% 10%, 40% 50%, 45% 60%, 50% 60%, 57% 67%, 90% 100%;
+}
+.portion.small {
+  clip-path: polygon(var(--cut), 0% 100%);
+}
+#stage #cargo,
+#stage #crumb,
+#stage #reveal,
+#parcel,
+#carried {
+  width: 80px;
+  height: 80px;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 2px #5d34143b);
+}
+#parcel,
+#carried {
+  position: absolute;
+  transform: translateX(-50%);
+}
+#carried {
+  z-index: 2;
+}
+#stage #reveal {
+  z-index: 3;
+  pointer-events: auto;
+  border-radius: 50%;
+}
+#reveal:before,
+#crumb.plate:before {
+  content: '';
+  position: absolute;
+  inset: auto 9% 11%;
+  height: 22%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 45% 42%, #cd8556, #ffdda9 62%, #fff7d5 64%);
+  border: 1px solid #cf935f;
+  box-shadow:
+    0 3px #e3af7b,
+    0 4px #a96e46;
+}
+#crumb.plate:before {
+  inset: auto 31% 10% 4%;
+}
+#reveal .portion {
+  translate: -9% 18%;
+}
+#reveal .collect {
+  position: absolute;
+  bottom: 67%;
+  color: #724124;
+  background: #fff6df;
+  border: 1px solid #efbe8d;
+  border-radius: 14px;
+  padding: 2px 9px;
+  font-size: 12px;
+}
+#reveal:hover .collect {
+  background: #ffdc90;
+}
+#reveal .vapor {
+  position: absolute;
+  right: 0;
+  bottom: 61%;
+  width: 32%;
+  fill: none;
+  stroke: #fff8df;
+  stroke-linecap: round;
+  stroke-width: 2.5;
+  filter: drop-shadow(0 1px 2px #a74717);
+}
+#stage .star {
+  right: 10%;
+  top: 31%;
+  font-size: 19px;
+}
+#parcel .box {
+  position: absolute;
+  top: 0;
+  width: 100%;
+  clip-path: polygon(0 65%, 56% 60%, 93% 50%, 100% 40%, 100% 100%, 0 100%);
+}
+#parcel::before {
+  content: '';
+  position: absolute;
+  inset: 40% 8% 34%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, #773514, #c67127 68%, #f9b95e 70%);
+  transform: rotate(-7deg);
+}
+#parcel .lid {
+  clip-path: polygon(0 66%, 56% 61%, 93% 51%, 100% 41%, 100% 0, 0 0);
+  transform-origin: 85% 45%;
+}
+#pet,
+#ball {
+  touch-action: none;
+}
+#ball.drag {
+  cursor: grabbing;
+}
+#share:hover .yam,
+#share:focus-visible .yam {
+  translate: 0 -2px;
+  rotate: -10deg;
+}
+@media (prefers-reduced-motion: reduce) {
+  #stage * {
+    transition: none;
+  }
+  #share:hover .yam,
+  #share:focus-visible .yam {
+    translate: none;
+    rotate: none;
+  }
+}

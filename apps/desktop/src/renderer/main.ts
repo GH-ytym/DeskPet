@@ -10,7 +10,16 @@ import type {
 } from '../../../../packages/protocol/messages'
 import { stageControls, practice, receive, clearGift } from './stage'
 import { icon, pet, potato } from './art'
-import { actionable, eligible, inferDue, quickTimes } from '../main/reminders'
+import { propose, readForm, restoreForm, updateForm } from './care-form'
+import {
+  actionable,
+  canSuggest,
+  dayKey,
+  eligible,
+  inferDue,
+  quickTimes,
+  sensitive,
+} from '../main/reminders'
 declare global {
   interface Window {
     desk: Bridge
@@ -47,12 +56,26 @@ let code = '',
   toastTimer = 0,
   replaying = false,
   confirmLeave = false
-let inboxBusy = false
+let reminderId = '',
+  latency = 0,
+  maxLatency = 0,
+  samples = 0
+function latencyLabel() {
+  const target = document.getElementById('latency')
+  if (target)
+    target.textContent = samples
+      ? '本机到服务端 ' + latency + ' ms · 峰值 ' + maxLatency + ' ms · ' + samples + ' 次'
+      : '正在测量本机到服务端的往返时间'
+}
+let inboxBusy = false,
+  week = false,
+  expires = 0,
+  savingDraft = false,
+  checkingReminder = false
 // Unsaved drafts never leave this renderer. Clear them when the room changes.
-const drafts = new Map<string, { text: string; due: string }>()
+const drafts = new Map<string, ReturnType<typeof readForm>>()
 function captureDraft() {
-  if (tab === 1 && document.getElementById('memory'))
-    drafts.set(editing, { text: input('memory').value, due: input('due').value })
+  if (tab === 1 && document.getElementById('memory')) drafts.set(editing, readForm())
 }
 function setDue(date: string) {
   input('due').value = date
@@ -72,7 +95,10 @@ function tip(message: string, due = false) {
   toast.classList.toggle('due', due)
   toast.onclick = () => {
     toast.hidden = true
-    if (due) open(1)
+    if (due) {
+      editing = ''
+      open(1)
+    }
   }
   toastTimer = window.setTimeout(() => (toast.hidden = true), due ? 13000 : 3300)
 }
@@ -92,6 +118,8 @@ function controls() {
       : '服务已连接'
     : '正在重连'
   el('network').className = connected ? '' : 'off'
+  input('share').disabled = Boolean(local.pending)
+  el('remember').toggleAttribute('data-warm', !local.focus && !!local.received?.length)
   el('share').innerHTML =
     potato() +
     (local.pending
@@ -102,6 +130,9 @@ function controls() {
           ? '暂时离线'
           : '试着分一下')
   el('share').title = view ? '点击立即把大的一半送给 ' + view.partner : '仅本机预览'
+  if (view && !local.pending)
+    el('share').dataset.preview = '大的给 ' + view.partner + '，小的留在这里'
+  else delete el('share').dataset.preview
   el('focus').innerHTML = icon(local.focus ? 'sun' : 'moon') + (local.focus ? '结束专注' : '专注')
   el('focus').className = local.focus ? 'on' : ''
 }
@@ -139,19 +170,36 @@ function render() {
     notice,
     confirmLeave,
     editing,
+    week,
+    reminderId,
     records,
     escSide,
   })
-  if (tab === 1) {
-    const draft = drafts.get(editing)
-    if (draft) {
-      input('memory').value = draft.text
-      input('due').value = draft.due
-    }
+  if (tab === 1) restoreForm(drafts.get(editing))
+  if (tab === 3) {
+    countdown()
+    latencyLabel()
   }
   body.scrollTop = 0
 }
+function countdown() {
+  const slot = document.getElementById('expires')
+  if (!slot || !code) return
+  const seconds = Math.max(0, Math.ceil((expires - Date.now() - offset) / 1000))
+  slot.textContent = seconds
+    ? '剩余 ' + Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')
+    : '已过期'
+}
 async function share(luck = false, source?: Memory) {
+  if (
+    source &&
+    (!view ||
+      !records().includes(source) ||
+      !source.offered ||
+      local.focus ||
+      !canSuggest(source, view.room, Date.now()))
+  )
+    return tip('建议已失效，请重新查看')
   if (local.pending) return tip('正在等待上一次发送结果')
   if (!view) {
     if (!connected || local.room) return tip('暂时离线，未发送')
@@ -161,8 +209,6 @@ async function share(luck = false, source?: Memory) {
     return
   }
   if (!connected) return tip('暂时不能送，请等连接恢复')
-  if (source && (source.room !== view.room || local.focus || !actionable(source, Date.now())))
-    return tip('这条建议已失效，请检查手记')
   const a = command({ kind: 'send', template: luck ? 'luck' : 'sweet' })
   local.pending = a
   local.pendingAt = Date.now()
@@ -172,6 +218,7 @@ async function share(luck = false, source?: Memory) {
     await save()
   } catch {
     local.pending = undefined
+    local.source = undefined
     controls()
     return
   }
@@ -182,18 +229,53 @@ async function share(luck = false, source?: Memory) {
 }
 async function focus() {
   local.focus = !local.focus
+  local.focusUntil = undefined
   if (local.focus) {
     toast.hidden = true
     close()
   }
   controls()
   await save()
-  if (!local.focus) await deliver()
+  if (!local.focus) {
+    await deliver()
+    if (!panel.hidden && tab === 1) render()
+  }
 }
 async function action(key: string) {
   const [op, arg] = key.split(':')
   const m = records().find((x) => x.id === arg)
+  if (m && local.pending && local.source === m.id) return tip('正在确认这份心意，请稍后修改')
   switch (op) {
+    case 'reset-ping':
+      maxLatency = samples = 0
+      return latencyLabel()
+    case 'period':
+      week = !week
+      return render()
+    case 'timed':
+      if (!local.focus) await focus()
+      local.focusUntil = Date.now() + 25 * 60000
+      await save()
+      close()
+      return tip('25 分钟后结束专注')
+    case 'purge':
+      local.memories = local.memories.filter((x) => x.room === (local.room || '') || x.id !== arg)
+      await save()
+      return render()
+    case 'next':
+      if (!view || !connected || view.world.trip || view.world.ball.at || local.focus || inboxBusy)
+        return tip('等线团停稳、连接恢复并结束专注后再打开')
+      local.inboxPaused = false
+      deadline = 0
+      close()
+      return deliver(true)
+    case 'export':
+      try {
+        if (await api.exportDiary()) tip('已导出收发片段，不含备忘')
+      } catch {
+        tip('导出失败，请检查文件权限')
+      }
+      return
     case 'tab':
       editing = ''
       return open(+arg)
@@ -252,41 +334,23 @@ async function action(key: string) {
       if (choice) setDue(inferDue(choice))
       return
     }
-    case 'parse': {
-      const t = inferDue(input('memory').value)
-      setDue(t)
-      return tip(t ? '请核对下方日期和提醒时间' : '时间还不明确，请在下方选择')
-    }
-    case 'model': {
-      const text = input('memory').value
-      if (!text || /医院|手术|复查|药|病|健康/.test(text)) return tip('请使用本机提取或手动填写')
-      const requestedRoom = local.room,
-        requestedEdit = editing,
-        requestedTime = input('due').value
-      if (!confirm('只把下面这段文字发送给已配置的模型服务，是否继续？\n\n' + text)) return
-      try {
-        const draft = await api.extract(text)
-        if (
-          tab === 1 &&
-          !panel.hidden &&
-          local.room === requestedRoom &&
-          editing === requestedEdit &&
-          input('due').value === requestedTime &&
-          input('memory').value === text
-        ) {
-          setDue(draft.date)
-          tip(draft.date ? '模型候选 · 请核对时间后保存' : '模型尚不能确定日期，请手填')
-        }
-      } catch {
-        tip('模型暂不可用，请用本机提取或手填')
-      }
-      return
-    }
+    case 'parse':
+    case 'model':
+      return propose(api, op === 'model', captureDraft)
     case 'save': {
+      if (savingDraft) return
+      const { partnerCare, eventDate } = readForm()
       const text = input('memory').value.trim(),
         due = +new Date(input('due').value)
       if (!text || !Number.isFinite(due) || due <= Date.now())
         return tip('请写下内容并选择未来的时间')
+      if (partnerCare && (!view || sensitive(text)))
+        return tip('请先确认配对对象，敏感事项只在本机提醒')
+      if (partnerCare && eventDate && dayKey(due) >= eventDate)
+        return tip('请把提醒设在事件日之前，或清空事件日期')
+      if (editing && (!records().some((x) => x.id === editing) || local.source === editing))
+        return tip('来源已变化，请重新查看')
+      savingDraft = true
       const prior = local.memories
       const draftId = editing
       local.memories = prior.filter((x) => x.id !== draftId)
@@ -295,6 +359,9 @@ async function action(key: string) {
         room: local.room || '',
         text,
         due,
+        partnerCare,
+        eventDate: partnerCare ? eventDate : undefined,
+        zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         offered: false,
         done: false,
       })
@@ -307,6 +374,8 @@ async function action(key: string) {
         if (room === local.room) local.memories = prior
         button.disabled = false
         return
+      } finally {
+        savingDraft = false
       }
       if (room !== local.room) return
       drafts.delete(draftId)
@@ -322,12 +391,16 @@ async function action(key: string) {
     case 'skip':
     case 'later':
       if (!m) return
+      if (local.source === m.id) local.source = undefined
       toast.hidden = true
       drafts.delete(m.id)
       if (m.id === editing) editing = ''
       if (op === 'delete') local.memories = local.memories.filter((x) => x !== m)
       if (op === 'skip') m.done = true
       if (op === 'later') {
+        if (m.partnerCare && m.eventDate && dayKey(Date.now() + 1800000, m.zone) >= m.eventDate)
+          return tip('事件日将至，请手动改期')
+        m.snoozed = true
         m.due = Date.now() + 1800000
         m.offered = false
         tip('30 分钟后再提醒')
@@ -336,34 +409,71 @@ async function action(key: string) {
       return render()
   }
 }
-async function deliver() {
+async function deliver(manual = false) {
   if (!view || !connected || local.focus || !visible || inboxBusy || Date.now() < deadline) return
-  const waiting = local.received || []
+  if (!manual && (local.plate || local.inboxPaused)) return
   if (view.world.trip || view.world.ball.at) return
-  const g = waiting.shift()
-  if (!g || Date.now() + offset - g.at > 7 * 86400000) return
+  local.received = (local.received || []).filter((g) => Date.now() + offset - g.at < 7 * 86400000)
+  const g = local.received.shift()
+  if (!g) return
   inboxBusy = true
+  const room = view.room,
+    prior = local.plate
+  const entry = {
+    text: '收到 · ' + (g.template === 'luck' ? '星结好运' : '大的那半红薯'),
+    room,
+    at: Date.now(),
+  }
+  const rollback = () => {
+    if (local.room !== room) return
+    local.events = local.events.filter((e) => e !== entry)
+    local.received?.unshift(g)
+    local.plate = prior
+    local.inboxPaused = false
+  }
   try {
     local.plate = g
-    log('收到 · ' + (g.template === 'luck' ? '星结好运' : '大的那半红薯'))
-    await save()
-    if (local.focus || !visible) {
-      local.events.shift()
-      local.received?.unshift(g)
-      local.plate = undefined
+    local.events = [entry, ...local.events].slice(0, 160)
+    local.inboxPaused = !!local.received.length
+    try {
+      await save()
+    } catch {
+      rollback()
+      return
+    }
+    if (local.room !== room) return
+    if (
+      !view ||
+      view.room !== room ||
+      local.focus ||
+      !visible ||
+      view.world.trip ||
+      view.world.ball.at
+    ) {
+      rollback()
       await save()
       return
     }
     receive(g)
     tip(view.partner + ' 把大的一半留给了你' + (g.template === 'luck' ? ' ★' : ''))
     deadline = Date.now() + 9000
+    if (tab === 2) render()
   } finally {
     inboxBusy = false
+    controls()
   }
 }
 async function onMessage(msg: ServerMessage) {
   if (msg.type === 'pong') {
-    offset = msg.now - (Date.now() + msg.sent) / 2
+    const now = Date.now()
+    const rtt = now - msg.sent
+    if (view && rtt >= 0 && rtt < 14000) {
+      samples++
+      latency = rtt
+      maxLatency = Math.max(maxLatency, rtt)
+      latencyLabel()
+    }
+    offset = msg.now - now + (rtt >= 0 && rtt < 2000 ? rtt / 2 : 0)
     return
   }
   if (msg.type === 'offline') {
@@ -380,36 +490,59 @@ async function onMessage(msg: ServerMessage) {
     const old = local.room || '',
       next = msg.view?.room || '',
       first = !connected
-    if (first) offset = msg.now - Date.now()
+    if (first || Math.abs(Date.now() + offset - msg.now) > 1500) offset = msg.now - Date.now()
     connected = true
     view = msg.view
     if (old !== next) {
       code = request = notice = ''
       clearGift()
       local.received = []
+      local.inboxPaused = false
+      local.source = undefined
+      maxLatency = samples = 0
+      reminderId = ''
+      deadline = 0
+      replaying = false
+      toast.hidden = true
       local.plate = undefined
       local.seen = []
       local.pending = undefined
       local.share = false
       if (old) {
         local.events = local.events.filter((e) => e.room !== old)
-        local.memories = local.memories.filter((m) => m.room !== old)
+        for (const m of local.memories)
+          if (m.room === old) {
+            m.partnerCare = false
+            m.done = true
+          }
       }
       drafts.clear()
       local.room = next
       editing = ''
       await save()
-      if (!local.focus && !panel.hidden) open(next ? 0 : 3)
+      if (!panel.hidden) open(next ? 0 : 3)
     }
     controls()
     if (view) {
-      if (first && local.plate) receive(local.plate, true)
+      if (first && local.plate) {
+        if (msg.now - local.plate.at < 7 * 86400000) receive(local.plate, true)
+        else {
+          local.plate = undefined
+          clearGift()
+          await save()
+        }
+      }
       if (first && local.pending && !replaying) {
-        if (Date.now() - (local.pendingAt || 0) < 120000) {
+        if (
+          local.pending.room === view.room &&
+          Date.now() >= (local.pendingAt || 0) &&
+          Date.now() - (local.pendingAt || 0) < 120000
+        ) {
           replaying = true
           api.submit(local.pending)
         } else {
           local.pending = undefined
+          local.source = undefined
           await save()
           controls()
           tip('旧请求已停止重试，请核对小窝')
@@ -430,6 +563,10 @@ async function onMessage(msg: ServerMessage) {
           }
         }
         api.submit(command({ kind: 'collect', giftId: g.id }))
+      }
+      if (view.inbox.length) {
+        controls()
+        if (tab === 2) render()
       }
       await deliver()
     }
@@ -453,6 +590,7 @@ async function onMessage(msg: ServerMessage) {
     return
   }
   if (msg.type === 'code') {
+    expires = msg.until
     code = msg.code
     notice = ''
   }
@@ -467,7 +605,7 @@ async function onMessage(msg: ServerMessage) {
       tip(msg.text)
     }
   }
-  if (!local.focus && tab === 3 && !panel.hidden) render()
+  if (tab === 3 && !panel.hidden) render()
 }
 async function start() {
   const init = await api.init()
@@ -480,19 +618,46 @@ async function start() {
   el('house').innerHTML = icon('home')
   el('remember').innerHTML = icon('book')
   el('reveal').addEventListener('click', () => {
+    if (inboxBusy || !local.plate) return
     local.plate = undefined
+    local.inboxPaused = !!local.received?.length
+    if (local.inboxPaused) tip('食盒里还有心意，想看时打开手记')
     void save()
+    controls()
+    if (tab === 2) render()
   })
   el('collapse').onclick = close
   el('house').onclick = () => (panel.hidden ? open(0) : close())
-  el('share').onclick = () => share()
+  const button = el('share')
+  let press: { x: number; y: number; room?: string; dragged: boolean } | undefined
+  button.onpointerdown = (e) => {
+    press = { x: e.clientX, y: e.clientY, room: view?.room, dragged: false }
+  }
+  button.onpointermove = (e) => {
+    if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 9) press.dragged = true
+  }
+  button.onpointerleave = button.onpointercancel = () => {
+    press = undefined
+  }
+  button.onclick = (e) => {
+    if (e.detail === 0 || (e.detail === 1 && press && !press.dragged && press.room === view?.room))
+      void share()
+    press = undefined
+  }
   el('remember').onclick = () => open(2)
   el('focus').onclick = focus
   panel.onclick = (e) => {
     const k = (e.target as Element).closest('button')?.dataset.do
     if (k) void action(k)
   }
-  panel.oninput = captureDraft
+  panel.oninput = (e) => {
+    if (tab === 1) {
+      const id = (e.target as Element).id
+      if (id === 'memory') el('candidate').textContent = ''
+      updateForm()
+      captureDraft()
+    }
+  }
   panel.onchange = (e) => {
     if ((e.target as Element).id === 'presence') {
       local.share = input('presence').checked
@@ -503,7 +668,13 @@ async function start() {
     if (e.key === 'Escape') close()
   })
   api.onPanel((v) => (v === 'focus' ? void focus() : open(0)))
-  api.visible((v) => (visible = v))
+  api.visible((v) => {
+    visible = v
+    if (!visible) {
+      close()
+      toast.hidden = true
+    }
+  })
   let chain = Promise.resolve()
   api.events((msg) => {
     chain = chain.then(() => onMessage(msg)).catch(() => tip('状态更新失败，请检查本机存储'))
@@ -512,34 +683,57 @@ async function start() {
   controls()
   if (!local.room && !local.focus) open(0)
   stageControls(
-    () => ({ now: Date.now() + offset, focus: local.focus, connected, paired: !!local.room, view }),
+    () => ({
+      now: Date.now() + offset,
+      focus: local.focus,
+      visible,
+      waiting: !!local.received?.length,
+      connected,
+      paired: !!local.room,
+      view,
+    }),
     (a) => api.submit(command(a)),
     tip,
   )
-  setInterval(async () => {
-    if (local.focus || !visible) return
-    if (local.received?.length && connected && view) {
-      local.received = local.received.filter((g) => Date.now() + offset - g.at < 7 * 86400000)
-      await deliver()
-    }
-    if (inboxBusy || Date.now() < deadline || (!toast.hidden && toast.classList.contains('due')))
-      return
-    const due = eligible(records(), local.room || '', false, Date.now())
-    if (!due) return
-    due.offered = true
-    try {
-      await save()
-    } catch {
-      due.offered = false
-      return
-    }
-    if (!local.focus && visible && records().includes(due)) {
-      tip('有件记挂的事 · 点这里看看', true)
-      if (tab === 1 && !panel.hidden && !input('memory').value) render()
-    } else if (records().includes(due)) {
-      due.offered = false
-      await save()
-    }
+  setInterval(() => {
+    countdown()
+    if (checkingReminder) return
+    checkingReminder = true
+    void tick()
+      .catch(() => tip('无法更新提醒，请检查本机存储'))
+      .finally(() => {
+        checkingReminder = false
+      })
   }, 1000)
+}
+async function tick() {
+  if (local.focus && local.focusUntil && Date.now() >= local.focusUntil) await focus()
+  if (local.focus || !visible) return
+  if (local.received?.length && connected && view) await deliver()
+  if (inboxBusy || Date.now() < deadline || (!toast.hidden && toast.classList.contains('due')))
+    return
+  const due = eligible(records(), local.room || '', false, Date.now(), local.lastSuggestion)
+  if (!due) return
+  const prior = local.lastSuggestion
+  due.offered = true
+  if (due.partnerCare) local.lastSuggestion = dayKey(Date.now())
+  const rollback = () => {
+    due.offered = false
+    local.lastSuggestion = prior
+  }
+  try {
+    await save()
+  } catch {
+    rollback()
+    return
+  }
+  if (!local.focus && visible && records().includes(due) && actionable(due, Date.now())) {
+    reminderId = due.id
+    tip('有件记挂的事 · 点这里看看', true)
+    if (tab === 1 && !panel.hidden && !input('memory').value) render()
+  } else {
+    rollback()
+    await save()
+  }
 }
 void start()

@@ -20,6 +20,14 @@ export function inferDue(s: string, now = new Date()) {
       /([一二三四五六七八九两]?十[一二三四五六七八九]?|[一二三四五六七八九两])(?=点|时|个?半?小时|分钟)/g,
       parseNumber,
     )
+  if (
+    /(改到|改为|改成|推迟|改期|不再|取消|或者|还是|大后天|下下周|下星期)/.test(s) ||
+    (s.match(
+      /明天|明晚|明早|今天|今晚|今早|后天|(?:周|星期)[一二三四五六日天]|\d{1,2}[月/-]\d{1,2}(?![\d/-])/g,
+    )?.length ?? 0) > 1 ||
+    (s.match(/\d+(?:点|时(?!后)|:)/g)?.length ?? 0) > 1
+  )
+    return ''
   const interval = s.match(
     /(?<![\d.负\-个])(?:(\d{1,3})分钟|(\d{1,2})个?(半)?小时(?:(\d{1,2})分钟)?|(半小时))后/,
   )
@@ -65,15 +73,54 @@ export function inferDue(s: string, now = new Date()) {
   day.setHours(hour, minute, 0, 0)
   return localDate(day)
 }
+export function sensitive(text: string) {
+  return /医|诊|复查|药|病|健康|手术|怀孕|怀胎|流产|体检|癌|抑郁|焦虑|心理|治疗|经期|月经|过敏|疼|血压|血糖|病历|处方|医院|hospital|medical|health|surgery|therapy|doctor/i.test(
+    text.normalize('NFKC').replace(/\s+/g, ''),
+  )
+}
+
+export function eventDay(text: string, now = new Date()) {
+  // Only infer an event day when the sentence explicitly separates it from a prior reminder.
+  if (!/前一[天晚]|提前一天/.test(text)) return ''
+  const datePart = text.split(/前一[天晚]|提前一天/)[0]
+  if (/改到|改为|改期|推迟|取消/.test(text)) return ''
+  return inferDue(datePart + ' 08:00', now).slice(0, 10)
+}
+
+export const dayKey = (time: number, zone?: string) => {
+  const d = new Date(time)
+  if (!zone) return localDate(d).slice(0, 10)
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: zone }).format(d)
+}
+
 export function actionable(m: Memory, t: number) {
   return (
     !m.done &&
     m.due <= t &&
     t - m.due < 6 * 3600000 &&
-    localDate(new Date(m.due)).slice(0, 10) === localDate(new Date(t)).slice(0, 10)
+    dayKey(m.due, m.zone) === dayKey(t, m.zone) &&
+    (!m.partnerCare || !m.eventDate || dayKey(t, m.zone) < m.eventDate)
   )
 }
-export function eligible(list: Memory[], room: string, focus: boolean, t: number) {
+
+export function canSuggest(m: Memory, room: string, t: number) {
+  return !!room && m.room === room && !!m.partnerCare && !sensitive(m.text) && actionable(m, t)
+}
+
+export function eligible(
+  list: Memory[],
+  room: string,
+  focus: boolean,
+  t: number,
+  lastSuggestion?: string,
+) {
   if (focus) return
-  return list.find((m) => m.room === room && !m.offered && actionable(m, t))
+  const h = new Date(t).getHours()
+  return list.find((m) => {
+    if (m.room !== room || m.offered || !actionable(m, t)) return false
+    if (!m.partnerCare) return true
+    return (
+      canSuggest(m, room, t) && (m.snoozed || (h >= 8 && h < 22 && lastSuggestion !== dayKey(t)))
+    )
+  })
 }

@@ -1,6 +1,7 @@
 import {
   app,
   BrowserWindow,
+  dialog,
   ipcMain,
   Menu,
   powerMonitor,
@@ -9,7 +10,7 @@ import {
   Tray,
   nativeImage,
 } from 'electron'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync } from 'node:fs'
 import { resolve, join } from 'node:path'
 import { WebSocket } from 'ws'
@@ -19,6 +20,7 @@ import type {
   ServerMessage,
   Initial,
 } from '../../../../packages/protocol/messages'
+import { writeFile } from 'node:fs/promises'
 import { extract } from './model'
 const arg = (key: string) =>
   process.argv
@@ -29,7 +31,13 @@ const arg = (key: string) =>
 const profile = (arg('profile') || 'home').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 36) || 'home'
 const endpoint = arg('server') || process.env.DESKPET_SERVER || 'ws://127.0.0.1:4186/world'
 const parsed = new URL(endpoint)
-if (!['ws:', 'wss:'].includes(parsed.protocol) || parsed.username || parsed.password)
+if (
+  !['ws:', 'wss:'].includes(parsed.protocol) ||
+  parsed.username ||
+  parsed.password ||
+  parsed.hash ||
+  parsed.search
+)
   throw Error('需要 WS / WSS 服务地址')
 if (
   parsed.protocol === 'ws:' &&
@@ -37,8 +45,13 @@ if (
   !process.argv.includes('--trusted-lan')
 )
   throw Error('远程连接请使用 wss://，测试局域网需显式指定 --trusted-lan')
+// Direct desktop launches must not reuse a bearer credential across endpoints.
+const scoped =
+  arg('server') || (process.env.DESKPET_SERVER && process.env.DESKPET_MANAGED_PROFILE !== '1')
 const folder = resolve(
-  process.env.DESKPET_DATA || join(app.getPath('appData'), 'WithinReach'),
+  process.env.DESKPET_DATA ||
+    (app.isPackaged ? join(app.getPath('appData'), 'WithinReach') : '.data/profiles'),
+  scoped ? 'server-' + createHash('sha256').update(parsed.href).digest('hex').slice(0, 16) : '.',
   profile,
 )
 mkdirSync(folder, { recursive: true })
@@ -47,7 +60,16 @@ const file = join(folder, 'deskpet.bin')
 if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
-  app.whenReady().then(start)
+  app
+    .whenReady()
+    .then(start)
+    .catch(() => {
+      dialog.showErrorBox(
+        '咫尺无法启动',
+        '无法读取本机加密档案或初始化桌面。请检查 Windows 用户、磁盘权限并备份原档案后重试。',
+      )
+      app.exit(1)
+    })
 }
 let win: BrowserWindow, tray: Tray, socket: WebSocket | undefined
 let quitting = false,
@@ -68,6 +90,12 @@ async function load() {
   if (!(await safeStorage.isAsyncEncryptionAvailable())) throw Error('系统加密不可用，未写入明文')
   if (existsSync(file)) {
     const saved = JSON.parse((await safeStorage.decryptStringAsync(readFileSync(file))).result)
+    if (
+      !/^[a-f0-9]{64}$/.test(saved?.token) ||
+      typeof saved.local?.name !== 'string' ||
+      ![saved.local.memories, saved.local.events, saved.local.seen].every(Array.isArray)
+    )
+      throw Error('档案损坏')
     local = saved.local
     token = saved.token
   } else {
@@ -269,7 +297,29 @@ async function start() {
     }
   })
   ipcMain.on('quit', () => app.quit())
-  ipcMain.handle('extract', (_, text: string) => extract(text))
+  ipcMain.handle('extract', async (_, text: string) => {
+    try {
+      return await extract(text)
+    } catch {
+      return null
+    }
+  })
+  ipcMain.handle('export-diary', async () => {
+    // The renderer never chooses a path and never passes arbitrary content to the filesystem.
+    const scope = local.room || ''
+    const rows = local.events
+      .filter((e) => e.room === scope)
+      .map((e) => new Date(e.at).toLocaleString('zh-CN') + '　' + e.text)
+    if (!rows.length) return false
+    const result = await dialog.showSaveDialog(win, {
+      title: '仅导出本次配对收发片段（不含备忘）',
+      defaultPath: '咫尺-生活手记.txt',
+      filters: [{ name: '纯文本', extensions: ['txt'] }],
+    })
+    if (result.canceled || !result.filePath || scope !== (local.room || '')) return false
+    await writeFile(result.filePath, '\ufeff咫尺 · 生活手记\r\n' + rows.join('\r\n'), 'utf8')
+    return true
+  })
   setInterval(() => {
     if (win.isDestroyed() || !win.isVisible()) return
     const p = screen.getCursorScreenPoint(),
@@ -291,11 +341,17 @@ async function start() {
   }, 30000)
   win.on('show', () => win.webContents.send('visible', true))
   win.on('hide', () => win.webContents.send('visible', false))
+  powerMonitor.on('resume', () => {
+    if (socket?.readyState === WebSocket.OPEN) socket.terminate()
+  })
   win.once('ready-to-show', () => win.showInactive())
   win.loadFile(join(__dirname, 'index.html'))
-  app.on('before-quit', () => {
+  app.on('before-quit', (event) => {
+    if (quitting) return
+    event.preventDefault()
     quitting = true
     socket?.terminate()
     tray.destroy()
+    void queue.finally(() => app.quit())
   })
 }

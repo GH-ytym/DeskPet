@@ -4,7 +4,14 @@ import { mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { WebSocket, WebSocketServer } from 'ws'
 import { Store, type Room } from './storage'
-import { advance, fresh, perform, type Side } from '../../../packages/world/simulation'
+import {
+  advance,
+  CommandRejected,
+  fresh,
+  perform,
+  restAt,
+  type Side,
+} from '../../../packages/world/simulation'
 import type { Command, ServerMessage } from '../../../packages/protocol/messages'
 
 const dir = resolve(process.env.DATA_DIR || '.data')
@@ -15,8 +22,16 @@ const server = createServer((req, res) => {
   res.end(res.statusCode === 200 ? 'within-reach/1' : '')
 })
 const wss = new WebSocketServer({ server, path: '/world', maxPayload: 4096 })
-type Client = { ws: WebSocket; key: string; name: string; alive: boolean }
+type Client = {
+  ws: WebSocket
+  key: string
+  name: string
+  alive: boolean
+  offered?: string
+  offeredAt?: number
+}
 const clients = new Map<string, Client>()
+const current = (c: Client) => clients.get(c.key) === c && c.ws.readyState === WebSocket.OPEN
 type Invite = { owner: Client; guest?: Client; until: number; request: string }
 const invites = new Map<string, Invite>()
 const attempts = new Map<string, { at: number; n: number }>()
@@ -26,24 +41,40 @@ const say = (c: Client, msg: ServerMessage) => {
 }
 const note = (c: Client, text: string) => say(c, { type: 'note', text })
 function check(ok: unknown, msg: string): asserts ok {
-  if (!ok) throw new Error(msg)
+  if (!ok) throw new CommandRejected(msg)
 }
-function cancel(c: Client, reason = '邀请已取消') {
+function cancel(c: Client, reason = '邀请已取消', silentSelf = false) {
   for (const [code, inv] of invites)
     if (inv.owner === c || inv.guest === c) {
       invites.delete(code)
       if (reason) {
-        note(inv.owner, reason)
-        if (inv.guest) note(inv.guest, reason)
+        if (!silentSelf || inv.owner !== c) note(inv.owner, reason)
+        if (inv.guest && (!silentSelf || inv.guest !== c)) note(inv.guest, reason)
       }
     }
 }
-function sync(c: Client, r = store.find(c.key)) {
+const week = 7 * 86400000
+function nextDelivery(c: Client, r: Room, side: number) {
+  const gift = r.inbox.find((g) => g.from !== side)
+  if (!gift) return
+  const delay = gift.id === c.offered ? 30000 : 120
+  return { gift, due: Math.max(gift.arrives, (c.offeredAt || 0) + delay) }
+}
+function sync(c: Client, r: Room | null) {
   const now = Date.now()
   if (!r) return say(c, { type: 'sync', view: null, now })
   const i = r.keys.indexOf(c.key) as Side
   if (i < 0) return
   const m = r.moods[1 - i]
+  // The renderer persists each delivery before collecting it. Offer only one
+  // at a time, so a week of offline gifts cannot overflow a frame or the rate limit.
+  const delivery = nextDelivery(c, r, i)
+  const gift =
+    delivery && delivery.due <= now && now - delivery.gift.at < week ? delivery.gift : null
+  if (gift) {
+    c.offered = gift.id
+    c.offeredAt = now
+  }
   say(c, {
     type: 'sync',
     now,
@@ -53,7 +84,7 @@ function sync(c: Client, r = store.find(c.key)) {
       world: r.world,
       partner: r.names[1 - i],
       mood: m.until > now ? m.value : '',
-      inbox: r.inbox.filter((g) => g.from !== i && g.arrives <= now),
+      inbox: gift ? [gift] : [],
     },
   })
 }
@@ -69,7 +100,7 @@ function pair(c: Client, a: Command, ip: string) {
     return
   }
   if (a.kind === 'invite') {
-    cancel(c, '')
+    cancel(c)
     let code = ''
     do {
       code = String(randomInt(10000000, 100000000))
@@ -88,15 +119,25 @@ function pair(c: Client, a: Command, ip: string) {
     attempts.set(ip, rate)
     check(++rate.n <= 15, '尝试太频繁，请稍后再试')
     const inv = invites.get(a.code)
-    check(inv && inv.until > Date.now() && inv.owner !== c && !inv.guest, '配对码无效或已使用')
-    cancel(c, '')
+    check(
+      inv && inv.until > Date.now() && inv.owner.key !== c.key && current(inv.owner) && !inv.guest,
+      '配对码无效或已使用',
+    )
+    cancel(c)
     inv.guest = c
     say(inv.owner, { type: 'request', name: c.name, request: inv.request })
     return note(c, '等 ' + inv.owner.name + ' 确认配对')
   }
   if (a.kind === 'approve') {
     const inv = [...invites.values()].find((v) => v.owner === c && v.request === a.request)
-    check(inv?.guest && inv.until > Date.now() && !store.find(inv.guest.key), '邀请已过期')
+    check(
+      inv?.guest &&
+        inv.until > Date.now() &&
+        inv.guest.key !== c.key &&
+        current(inv.guest) &&
+        !store.find(inv.guest.key),
+      '邀请已过期',
+    )
     const r: Room = {
       id: randomUUID(),
       keys: [c.key, inv.guest.key],
@@ -113,9 +154,24 @@ function pair(c: Client, a: Command, ip: string) {
     broadcast(r)
     return
   }
-  throw Error('请先完成配对')
+  throw new CommandRejected('请先完成配对')
 }
-const week = 7 * 86400000
+// Keep deadlines, not whole rooms, in memory. Idle rooms require no polling I/O.
+const wakeAt = new Map<string, number>()
+function schedule(r: Room) {
+  const w = r.world
+  let next = Math.min(w.trip?.end ?? Infinity, restAt(w.ball) || Infinity)
+  if (!w.trip && !w.ball.at && w.returnAt) next = Math.min(next, w.returnAt)
+  for (const m of r.moods) if (m.value) next = Math.min(next, m.until)
+  for (const g of w.shares) next = Math.min(next, g.at + week)
+  for (const g of r.inbox) next = Math.min(next, g.at + week)
+  for (const [i, key] of r.keys.entries()) {
+    const c = clients.get(key)
+    if (c) next = Math.min(next, nextDelivery(c, r, i)?.due ?? Infinity)
+  }
+  if (Number.isFinite(next)) wakeAt.set(r.id, next)
+  else wakeAt.delete(r.id)
+}
 function settle(r: Room, t: number) {
   let dirty = advance(r.world, t)
   for (const m of r.moods)
@@ -123,12 +179,15 @@ function settle(r: Room, t: number) {
       m.value = ''
       dirty = true
     }
-  const keep = r.inbox.filter((g) => t - g.at < week)
-  if (keep.length !== r.inbox.length) {
-    r.inbox = keep
+  const shares = r.world.shares.filter((g) => t - g.at < week)
+  if (shares.length !== r.world.shares.length) {
+    r.world.shares = shares
+    r.world.rev++
     dirty = true
   }
-  if (dirty) store.save(r)
+  const size = r.inbox.length
+  r.inbox = r.inbox.filter((g) => t - g.at < week)
+  if (dirty || r.inbox.length !== size) store.save(r)
   return dirty
 }
 function command(c: Client, a: Command, ip: string) {
@@ -139,6 +198,7 @@ function command(c: Client, a: Command, ip: string) {
     now = Date.now()
   if (a.kind === 'leave') {
     store.drop(r.id)
+    wakeAt.delete(r.id)
     for (const k of r.keys) {
       const peer = clients.get(k)
       if (peer) sync(peer, null)
@@ -148,24 +208,40 @@ function command(c: Client, a: Command, ip: string) {
   if (settle(r, now)) broadcast(r)
   if (a.kind === 'mood') {
     check(['', 'work', 'rest', 'away', 'quiet'].includes(a.value), '状态无效')
+    const changed = r.moods[actor].value !== a.value
+    if (!changed && !a.value) return
     r.moods[actor] = { value: a.value, until: now + 90000 }
     store.save(r)
-    broadcast(r)
+    if (changed) broadcast(r)
+    schedule(r)
     return
   }
-  const changed = store.once(r, c.key, a.id, hash(JSON.stringify(a)), () => {
-    if (a.kind === 'collect') {
-      const g = r.inbox.find((g) => g.id === a.giftId && g.from !== actor && g.arrives <= now)
-      check(g, '该物品不可领取')
-      r.inbox = r.inbox.filter((x) => x !== g)
-    } else {
-      if (a.kind !== 'send') check(r.world.rev === a.revision, '画面刚刚发生变化，请再试一次')
-      const gift = perform(r.world, actor, a, now, randomUUID())
-      if (gift) r.inbox.push(gift)
-    }
-  })
-  if (changed && a.kind !== 'collect') broadcast(r)
-  else sync(c, r)
+  const digest = hash(
+    JSON.stringify(Object.entries(a).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))),
+  )
+  const changed = store.once(
+    r,
+    c.key,
+    a.id,
+    digest,
+    () => {
+      if (a.kind === 'collect') {
+        const g = r.inbox.find((g) => g.id === a.giftId && g.from !== actor && g.arrives <= now)
+        check(g, '该物品不可领取')
+        r.inbox = r.inbox.filter((x) => x !== g)
+      } else {
+        if (a.kind !== 'send') check(r.world.rev === a.revision, '画面刚刚发生变化，请再试一次')
+        const gift = perform(r.world, actor, a, now, randomUUID())
+        if (gift) r.inbox.push(gift)
+      }
+    },
+    hash(JSON.stringify(a)),
+  )
+  if (a.kind !== 'collect') {
+    if (changed) broadcast(r)
+    else sync(c, r)
+  }
+  schedule(r)
 }
 wss.on('connection', (ws, req) => {
   const c: Client = { ws, key: '', name: '', alive: true }
@@ -200,15 +276,28 @@ wss.on('connection', (ws, req) => {
         )
           return ws.close(1008)
         c.key = hash(msg.token)
-        c.name = msg.name.trim().slice(0, 18) || '朋友'
-        clients.get(c.key)?.ws.close(4001)
+        c.name =
+          Array.from(msg.name.replace(/[\p{Cc}\p{Bidi_Control}]/gu, '').trim())
+            .slice(0, 18)
+            .join('') || '朋友'
+        const old = clients.get(c.key)
+        if (old) {
+          cancel(old, '邀请已取消', true)
+          old.ws.close(4001)
+        }
+        clearTimeout(timeout)
         clients.set(c.key, c)
-        sync(c)
+        const room = store.find(c.key)
+        if (room && settle(room, Date.now())) broadcast(room)
+        else sync(c, room)
+        if (room) schedule(room)
         return
       }
-      if (clients.get(c.key) !== c) return
-      if (msg.kind === 'ping')
-        return say(c, { type: 'pong', sent: Number(msg.sent), now: Date.now() })
+      if (!current(c)) return
+      if (msg.kind === 'ping') {
+        if (!Number.isFinite(msg.sent)) return ws.close(1008)
+        return say(c, { type: 'pong', sent: msg.sent, now: Date.now() })
+      }
       if (typeof msg.id !== 'string' || msg.id.length > 64 || !msg.id) return ws.close(1008)
       id = msg.id
       command(c, msg, ip)
@@ -217,23 +306,40 @@ wss.on('connection', (ws, req) => {
       say(c, {
         type: 'reply',
         id,
-        error:
-          e instanceof Error && /^[\u4e00-\u9fff]/.test(e.message)
-            ? e.message
-            : '请求未完成，请检查后重试',
+        error: e instanceof CommandRejected ? e.message : '请求未完成，请检查后重试',
       })
     }
   })
 })
-let last = 0
+const startedAt = Date.now()
+for (const r of store.all()) {
+  settle(r, startedAt)
+  schedule(r)
+}
 setInterval(() => {
   const now = Date.now()
   for (const inv of invites.values()) if (inv.until <= now) cancel(inv.owner, '配对码已过期')
-  for (const r of store.all()) {
-    const changed = settle(r, now)
-    if (changed || r.inbox.some((g) => g.arrives > last && g.arrives <= now)) broadcast(r)
+  for (const [id, due] of wakeAt) {
+    if (due > now) continue
+    try {
+      const r = store.read(id)
+      if (!r) {
+        wakeAt.delete(id)
+        continue
+      }
+      if (settle(r, now)) broadcast(r)
+      else {
+        for (const [i, key] of r.keys.entries()) {
+          const peer = clients.get(key)
+          if (peer && (nextDelivery(peer, r, i)?.due ?? Infinity) <= now) sync(peer, r)
+        }
+      }
+      schedule(r)
+    } catch {
+      wakeAt.set(id, now + 1000)
+      console.error('Room update failed; retrying')
+    }
   }
-  last = now
 }, 120)
 setInterval(() => {
   for (const c of clients.values()) {
@@ -245,8 +351,16 @@ setInterval(() => {
     c.ws.ping()
   }
   for (const [ip, a] of attempts) if (Date.now() - a.at > 60000) attempts.delete(ip)
-  store.db.prepare('DELETE FROM receipts WHERE at < ?').run(Date.now() - 86400000)
+  try {
+    store.db.prepare('DELETE FROM receipts WHERE at < ?').run(Date.now() - 86400000)
+  } catch {
+    console.error('Receipt cleanup failed; retrying')
+  }
 }, 30000)
 const port = Number(process.env.PORT || 4186),
   host = process.env.HOST || '127.0.0.1'
-server.listen(port, host, () => console.log('DeskPet ready: ws://' + host + ':' + port + '/world'))
+if (process.send) process.once('disconnect', () => process.exit(0))
+server.listen(port, host, () => {
+  console.log('DeskPet ready: ws://' + host + ':' + port + '/world')
+  process.send?.('ready')
+})
