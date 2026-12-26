@@ -1,6 +1,41 @@
 const assert = require("node:assert/strict");
 const { decide, requestData } = require("./agent.cjs");
 (async () => {
+  const { classifyApp, sensedState } = require("./activity.cjs");
+  for (const [group, apps] of Object.entries({
+    编程: [
+      "Code",
+      "Code - Insiders",
+      "GoLand64",
+      "idea64",
+      "Cursor",
+      "pycharm64",
+      "WindowsTerminal",
+    ],
+    办公: ["WINWORD", "WPS", "EXCEL", "notepad", "POWERPNT"],
+    游戏: [
+      "VALORANT-Win64-Shipping",
+      "cs2",
+      "Dota2",
+      "GenshinImpact",
+      "League of Legends",
+    ],
+    娱乐: ["QQMusic", "VLC", "CloudMusic", "KuGou", "PotPlayerMini64"],
+    浏览: ["msedge", "Firefox", "Chrome", "explorer"],
+    未知: ["", "javaw", "unrelated"],
+  }))
+    for (const name of apps) assert.equal(classifyApp(name), group, name);
+  for (const [idle, expected] of [
+    [119, "编程"],
+    [120, "发呆"],
+    [599, "发呆"],
+    [600, "离开"],
+  ])
+    assert.equal(sensedState("编程", idle, false), expected);
+  assert.equal(sensedState("娱乐", 180, false), "娱乐");
+  assert.equal(sensedState("游戏", 180, false), "游戏");
+  assert.equal(sensedState("游戏", 1, true), "离开");
+  console.log("PASS process categories, inactivity thresholds and lock");
   const { classify, topics, diary } = await import("./companion.mjs");
   const today = "2026-12-25";
   assert.deepEqual(classify("明晚八点一起看电影", today), {
@@ -13,6 +48,20 @@ const { decide, requestData } = require("./agent.cjs");
   assert.equal(classify("不要抱抱", today), null);
   assert.equal(classify("这局结束再看", today).intent, "game");
   assert.equal(classify("下班再说", today).intent, "rest");
+  for (const text of [
+    "我明天八点要开会",
+    "明天不看电影了",
+    "明天还是后天一起去",
+    "我明天去吃饭",
+    "今天不见面了",
+    "等我下班一起看电影",
+  ])
+    assert.equal(classify(text, today), null);
+  assert.equal(
+    classify("咱俩后天晚上七点半在电影院门口碰头吧", today).time,
+    "19:30",
+  );
+  assert.equal(classify("等他忙完再给他看", today).intent, "rest");
   const now = Date.now(),
     movie = { at: now, body: "想看电影", shown: true };
   assert.deepEqual(

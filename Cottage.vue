@@ -24,6 +24,12 @@ const growth = computed(() =>
   records.value.filter((i) => ["sun", "water", "match"].includes(i.kind)),
 );
 const stage = computed(() => Math.min(3, Math.floor(growth.value.length / 2)));
+const flower = computed(
+  () =>
+    ["#ffb02b", "#f18b96", "#bd9be5", "#fff3c9"][
+      Math.max(0, Math.floor((growth.value.length - 6) / 6)) % 4
+    ],
+);
 const pictures = computed(() =>
   p.d.items
     .filter(
@@ -169,6 +175,24 @@ const who = computed(() => p.d.partner?.name || "等你来");
           stroke-width="2"
           fill="#f8d5b0"
         />
+        <g
+          v-if="records.some((i) => i.kind === 'yarn')"
+          transform="translate(39 235)"
+        >
+          <path
+            d="M0 1q-15 12-24 3t-12 3"
+            stroke="#bb4a68"
+            stroke-width="3"
+            fill="none"
+          />
+          <circle r="14" fill="#ea6982" stroke="#8d425d" stroke-width="2" />
+          <path
+            d="M-12 4Q-4-5 9-9M-9 9Q0 0 12-4M-4 12Q4 4 13 2"
+            fill="none"
+            stroke="#ffc4b2"
+            stroke-width="3"
+          />
+        </g>
         <rect x="0" y="151" width="102" height="9" rx="4" fill="#ad7251" />
         <rect x="287" y="151" width="101" height="9" rx="4" fill="#ad7251" />
         <g transform="translate(309 114)">
@@ -193,7 +217,7 @@ const who = computed(() => p.d.partner?.name || "等你来");
               :cx="38 + Math.cos((a * 6.28) / 7) * 12"
               :cy="26 + Math.sin((a * 6.28) / 7) * 12"
               :r="stage === 3 ? 10 : 6"
-              fill="#ffb02b"
+              :fill="flower"
             />
             <circle cx="38" cy="26" r="10" fill="#845135" />
           </g>

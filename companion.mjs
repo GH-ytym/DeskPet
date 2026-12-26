@@ -9,14 +9,34 @@ function num(s) {
 export function classify(s, today) {
   if (
     !s ||
-    /取消|别再|不想|不要|不用|算了|没空|不去|不看|不玩|不约|别发/.test(s)
+    /取消|别再|不想|不要|不用|算了|没空|不去|不看|不玩|不约|别发|别送|不见|不吃|改天|不一起/.test(
+      s,
+    )
   )
     return null;
-  if (/(打完|玩完|这局结束|游戏结束|下游戏).*(发|送|给|看|说)/.test(s))
+  if (
+    /(打完|玩完|这局结束|游戏结束|排位结束|下游戏).*(发|送|给|看|说|递)/.test(s)
+  )
     return { intent: "game" };
-  if (/(忙完|休息|下班).*(发|送|给|看|说)/.test(s)) return { intent: "rest" };
+  if (
+    /(忙完|休息|下班|开完会|散会|腾出手).{0,8}(再|之后|以后|后)(发|送|给|看|说|递|提醒|告诉)/.test(
+      s,
+    )
+  )
+    return { intent: "rest" };
+  if (/大后天|上周|下下周|昨天|前天/.test(s)) return null;
+  if (
+    (s.match(/今晚|今天|明晚|明天|后天|下?周[一二三四五六日天]/g) || [])
+      .length > 1
+  )
+    return null;
   const m = s.match(/今晚|今天|明晚|明天|后天|下?周[一二三四五六日天]/);
-  if (m && /一起|约|见|吃|电影|玩|去|打球|散步|点|开黑/.test(s)) {
+  if (
+    m &&
+    /一起|咱俩|我们俩|咱们|约个|约吗|见面|碰头|会合|老地方|点半?见|开黑吗|要不要/.test(
+      s,
+    )
+  ) {
     const date = new Date(today + "T00:00:00Z"),
       word = m[0];
     let delta = word.startsWith("明") ? 1 : word === "后天" ? 2 : 0;
@@ -34,7 +54,7 @@ export function classify(s, today) {
     if (stamp) {
       let h = num(stamp[1]),
         min = stamp[2] === "半" ? 30 : +(stamp[2] || 0);
-      if (/晚|下午|中午/.test(s) && h < 12) h += 12;
+      if (/晚|下午|中午|傍晚/.test(s) && h < 12) h += 12;
       if (h < 0 || h > 23 || min > 59) return null;
       time = String(h).padStart(2, "0") + ":" + String(min).padStart(2, "0");
     }

@@ -4,8 +4,8 @@ module.exports = async (a, b, app) => {
     w.webContents.executeJavaScript(
       "(()=>{const c=window.check;" + expr + "})()",
     );
-  const wait = async (w, expr) => {
-    for (let i = 0; i < 80; i++) {
+  const wait = async (w, expr, attempts = 80) => {
+    for (let i = 0; i < attempts; i++) {
       if (await run(w, "return " + expr)) return;
       await new Promise((r) => setTimeout(r, 100));
     }
@@ -19,6 +19,351 @@ module.exports = async (a, b, app) => {
       a,
       "document.querySelectorAll('svg').length===1&&!document.body.innerText.trim()",
     );
+    if (process.argv.includes("--companionship")) {
+      for (const w of [a, b]) {
+        w.showInactive();
+        await run(w, "c.mode.value='浏览';c.d.visits=true");
+      }
+      await wait(a, "c.paired.value");
+      await run(a, "c.queue({body:'稍后看',when:'放在桌上'})");
+      await wait(
+        b,
+        "document.querySelector('.bubble.unread')&&c.visitReady.value&&c.playable.value",
+      );
+      const press = { x: 62, y: 65, button: "left", clickCount: 1 };
+      a.webContents.sendInputEvent({ type: "mouseDown", ...press });
+      await wait(
+        a,
+        "document.querySelector('.fastbar button:last-child:not(:disabled)')",
+      );
+      a.webContents.sendInputEvent({ type: "mouseUp", ...press });
+      await run(
+        a,
+        "document.querySelector('.fastbar button:last-child').click()",
+      );
+      await wait(b, "c.ballHere.value&&document.querySelector('.gate.yarn')");
+      await run(b, "document.querySelector('.gate.yarn').click()");
+      await wait(a, "c.ballHere.value");
+      await wait(a, "c.d.items.some(i=>i.op==='house'&&i.kind==='yarn')");
+      await new Promise((r) => setTimeout(r, 2050));
+      const anchor = a.getBounds();
+      const pos = await run(
+        a,
+        "const r=document.querySelector('.resident .wool').getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)}",
+      );
+      const mouse = (type, x, y) =>
+        a.webContents.sendInputEvent({
+          type,
+          x,
+          y,
+          button: "left",
+          clickCount: 1,
+          modifiers: ["leftButtonDown"],
+        });
+      mouse("mouseDown", pos.x, pos.y);
+      mouse("mouseMove", pos.x - 28, pos.y - 11);
+      await wait(a, "document.querySelector('.wool')?.style.translate");
+      mouse("mouseUp", pos.x - 28, pos.y - 11);
+      await wait(b, "c.ballHere.value");
+      assert.deepEqual(
+        a.getBounds().x + a.getBounds().width,
+        anchor.x + anchor.width,
+      );
+      await wait(b, "c.d.items.filter(i=>i.kind==='yarn').length===1");
+      await run(b, "c.d.quiet=true;c.disconnect()");
+      await wait(a, "!c.online.value");
+      await run(
+        a,
+        "c.sendGesture('wave');c.sendGesture('pat');c.sendGesture('hug')",
+      );
+      await run(b, "c.connect()");
+      await wait(
+        b,
+        "c.d.items.filter(i=>i.op==='gesture'&&!i.shown).length===3&&!c.replyKind.value",
+      );
+      await wait(a, "c.d.items.filter(i=>i.op==='gesture'&&i.ok).length===3");
+      await b.reload();
+      await wait(
+        b,
+        "c?.online.value&&c.d.quiet&&c.d.items.filter(i=>i.op==='gesture').length===3",
+      );
+      await run(b, "c.mode.value='专注';c.d.quiet=false");
+      await new Promise((r) => setTimeout(r, 600));
+      assert.equal(await run(b, "return c.replyKind.value"), "");
+      await run(b, "c.mode.value='浏览'");
+      await wait(
+        b,
+        "c.replyKind.value==='hug'&&document.querySelector('.reply-token')&&c.d.items.filter(i=>i.op==='gesture').every(i=>i.shown)",
+      );
+      await run(b, "document.querySelector('.reply-token').click()");
+      await wait(a, "c.replyKind.value==='hug'");
+      await wait(
+        b,
+        "c.d.items.filter(i=>i.op==='gesture'&&i.mine&&i.ok).length===1",
+      );
+      await b.reload();
+      await wait(
+        b,
+        "c?.online.value&&c.d.items.filter(i=>i.op==='gesture').length===4",
+      );
+      await run(b, "c.mode.value='浏览'");
+      await wait(
+        b,
+        "c.playable.value&&!c.ballHere.value&&document.querySelector('.bubble.unread')",
+      );
+      assert.equal(
+        await run(
+          b,
+          "return c.d.items.filter(i=>i.kind==='match'||(i.op==='gesture'&&!i.mine&&!i.shown)).length",
+        ),
+        0,
+      );
+      console.log(
+        "PASS unread coexistence, ball return, queued gestures, quiet, restart, one-tap reply",
+      );
+      app.exit(0);
+      return;
+    }
+    if (process.argv.includes("--drop")) {
+      for (const w of [a, b]) {
+        w.showInactive();
+        await run(w, "c.mode.value='浏览'");
+      }
+      const drop = (code, target = ".resident") =>
+        run(
+          a,
+          `const d=new DataTransfer();${code};document.querySelector('${target}').dispatchEvent(new DragEvent('drop',{dataTransfer:d,bubbles:true,cancelable:true}))`,
+        );
+      await run(
+        a,
+        "c.text.value='保留草稿';c.quick.value='聊天草稿';c.when.value='等 TA 休息';c.file.value={name:'private.txt'}",
+      );
+      await drop(
+        "d.items.add(new File([Uint8Array.from([0,1,2,3])],'test.png',{type:'image/png'}));d.items.add(new File(['abc'],'second.txt'))",
+      );
+      await wait(b, "c.shown.value.length===2");
+      await wait(
+        a,
+        "c.d.items.every(i=>i.ok)&&document.querySelector('.travelling')",
+      );
+      assert(
+        await run(
+          b,
+          "return c.shown.value.some(i=>i.file.name==='test.png'&&i.file.data==='AAECAw=='&&i.file.mime==='image/png')&&c.shown.value.every(i=>!i.body&&i.when==='立即送')",
+        ),
+      );
+      await drop(
+        "d.setData('text/uri-list','# test\\r\\nhttps://example.org/abc?q=1')",
+      );
+      await wait(
+        b,
+        "c.shown.value.length===3&&c.shown.value[0].body==='https://example.org/abc?q=1'&&!c.shown.value[0].file",
+      );
+      assert(
+        await run(
+          a,
+          "return c.text.value==='保留草稿'&&c.quick.value==='聊天草稿'&&c.when.value==='等 TA 休息'&&c.file.value.name==='private.txt'&&!document.querySelector('.quick,.sheet,header')",
+        ),
+      );
+      await drop("d.setData('text/plain','不应自动发出去')");
+      await drop("d.items.add(new File([new Uint8Array(4194305)],'big.bin'))");
+      await drop("d.setData('text/plain','https://example.org/draft')", "main");
+      await wait(
+        a,
+        "document.querySelector('.sheet')&&c.text.value==='https://example.org/draft'",
+      );
+      assert.equal(await run(a, "return c.d.items.length"), 3);
+      await run(a, "c.size(true)");
+      b.close();
+      await run(b, "c.disconnect()");
+      await wait(a, "!c.online.value");
+      await drop("d.setData('text/plain','https://example.org/offline')");
+      await wait(a, "c.d.items.length===4");
+      await run(b, "c.connect()");
+      await wait(
+        b,
+        "c.shown.value.length===4&&c.shown.value[0].body==='https://example.org/offline'",
+      );
+      console.log(
+        "PASS cat drop instant files, URL, drafts, invalid, offline, reconnect",
+      );
+      app.exit(0);
+      return;
+    }
+    if (process.argv.includes("--delivery")) {
+      a.showInactive();
+      b.showInactive();
+      await run(b, "c.mode.value='游戏'");
+      await wait(a, "c.other.value.state==='游戏'");
+      await run(
+        a,
+        "for(const when of ['游戏结束','等 TA 休息','下次启动','定时送','放在桌上'])c.queue({body:when,when,time:new Date(Date.now()+3600000).toISOString()})",
+      );
+      await wait(a, "c.d.items.length===5&&c.d.items.every(i=>i.ok)");
+      assert.deepEqual(await run(b, "return c.shown.value.map(i=>i.body)"), [
+        "放在桌上",
+      ]);
+      await run(b, "c.d.quiet=true;c.mode.value='办公';c.tick()");
+      assert.equal(await run(b, "return c.shown.value.length"), 1);
+      await run(b, "c.d.quiet=false;c.tick()");
+      await wait(
+        b,
+        "c.shown.value.length===2&&c.shown.value.some(i=>i.body==='游戏结束')",
+      );
+      await run(b, "c.mode.value='浏览';c.tick()");
+      await wait(
+        b,
+        "c.shown.value.length===3&&c.shown.value.some(i=>i.body==='等 TA 休息')",
+      );
+      await run(
+        b,
+        "c.d.items.find(i=>i.when==='定时送').time=new Date(Date.now()-5000).toISOString();c.tick()",
+      );
+      await wait(b, "c.shown.value.length===4");
+      await b.reload();
+      await wait(b, "c?.online.value&&c.shown.value.length===5");
+      assert.equal(
+        await run(b, "return new Set(c.shown.value.map(i=>i.id)).size"),
+        5,
+      );
+      console.log(
+        "PASS delivery game, break, restart, timed, silent and no duplicate",
+      );
+      app.exit(0);
+      return;
+    }
+    if (process.argv.includes("--sensor")) {
+      await wait(a, "c.sensorReady.value");
+      await wait(b, "c.sensorReady.value&&c.other.value.state===c.state.value");
+      console.log(
+        "PASS real foreground sampler and sync",
+        await run(a, "return c.state.value"),
+      );
+      app.quit();
+      return;
+    }
+    if (process.argv.includes("--natural")) {
+      for (const w of [a, b]) {
+        w.showInactive();
+        await run(w, "c.mode.value='浏览';c.enableScheduler()");
+      }
+      await wait(a, "c.paired.value");
+      const start = Date.now();
+      for (const w of [a, b])
+        await wait(
+          w,
+          "['yarn','stars','highfive'].includes(c.motion.value)",
+          520,
+        );
+      const action = await run(a, "return c.motion.value");
+      assert.equal(await run(b, "return c.motion.value"), action);
+      assert(Date.now() - start > 43000);
+      await wait(a, "!c.motion.value");
+      await wait(b, "!c.motion.value");
+      for (const w of [a, b])
+        assert(
+          await run(
+            w,
+            "return !c.d.items.length && !document.body.innerText.trim()",
+          ),
+        );
+      console.log(
+        "PASS autonomous paired action and fade",
+        action,
+        Date.now() - start,
+      );
+      app.exit(0);
+      return;
+    }
+    if (process.argv.includes("--activity")) {
+      for (const w of [a, b]) {
+        w.showInactive();
+        await run(w, "c.mode.value='编程';c.d.visits=true");
+      }
+      await wait(a, "c.other.value.state==='编程'");
+      for (const s of ["专注", "游戏", "办公", "离开", "学习", "编程"]) {
+        await run(a, "c.mode.value='" + s + "'");
+        await wait(b, "c.other.value.state==='" + s + "'");
+        assert.equal(
+          await run(
+            a,
+            "return c.playable.value||c.visitReady.value||c.canRoam.value",
+          ),
+          false,
+        );
+      }
+      await run(a, "c.mode.value='浏览'");
+      await wait(a, "c.playable.value&&c.deadline()-Date.now()<=12000");
+      const start = Date.now();
+      await run(a, "c.enableScheduler()");
+      await wait(a, "c.motion.value==='stretch'", 165);
+      assert(Date.now() - start > 11000);
+      await run(a, "c.d.quiet=true");
+      await wait(a, "!c.motion.value&&!c.playable.value");
+      await run(a, "c.d.quiet=false;c.mode.value='编程'");
+      await wait(b, "c.other.value.state==='编程'");
+      await run(a, "c.mode.value='浏览'");
+      await wait(a, "c.deadline()-Date.now()>30000");
+      await run(a, "c.rest()");
+      await wait(b, "c.other.value.state==='离开'&&!c.other.value.available");
+      await run(a, "c.rest()");
+      await wait(b, "c.other.value.state==='浏览'");
+      await run(a, "c.d.quiet=false;c.d.lively=false");
+      await run(b, "c.mode.value='浏览'");
+      await wait(b, "c.other.value.state==='浏览'&&!c.other.value.available");
+      await run(a, "c.d.lively=true;c.openChat()");
+      await wait(a, "!c.visitReady.value");
+      for (const w of [a, b]) await run(w, "c.forceTimers()");
+      assert.equal(await run(a, "return c.away.value||c.guest.value"), false);
+      await run(a, "c.size(true)");
+      await wait(b, "c.paired.value&&c.other.value.available");
+      await run(a, "return window.desk('hide')");
+      await wait(b, "!c.other.value.available&&!c.paired.value");
+      await run(a, "return window.desk('restore')");
+      await wait(b, "c.paired.value&&c.other.value.available");
+      const first = (await run(a, "return c.d.pet.id<c.d.partner.id")) ? a : b;
+      const second = first === a ? b : a;
+      await run(first, "c.forceTimers()");
+      await wait(second, "c.guest.value");
+      await run(second, "c.d.quiet=true");
+      await wait(first, "!c.away.value");
+      await wait(second, "!c.guest.value");
+      console.log(
+        "PASS work, game, rest, timing, quiet, disabled, chat, tray, auto visit, recall",
+      );
+      app.exit(0);
+      return;
+    }
+    if (process.argv.includes("--typing")) {
+      a.showInactive();
+      await run(a, "c.mode.value='编程'");
+      await wait(a, "!!document.querySelector('.resident.work .keyboard')");
+      await wait(b, "c.other.value.state==='编程'");
+      await new Promise((r) => setTimeout(r, 400));
+      const positions = new Set();
+      for (let i = 0; i < 8; i++) {
+        const diff = await run(
+          a,
+          "const paws=document.querySelectorAll('.resident .paw');return Math.sign(paws[0].getBoundingClientRect().top-paws[1].getBoundingClientRect().top)",
+        );
+        if (diff && !positions.has(diff))
+          require("fs").writeFileSync(
+            require("path").join(
+              require("os").tmpdir(),
+              "type-" + diff + ".png",
+            ),
+            (await a.webContents.capturePage()).toPNG(),
+          );
+        positions.add(diff);
+        await new Promise((r) => setTimeout(r, 84));
+      }
+      assert(positions.has(-1) && positions.has(1));
+      await run(a, "c.mode.value='浏览'");
+      await wait(a, "!document.querySelector('.resident .keyboard')");
+      console.log("PASS keyboard, alternating paws, sync and exit");
+      app.exit(0);
+      return;
+    }
     if (process.argv.includes("--agent")) {
       const shot = async (name) => {
         await new Promise((r) => setTimeout(r, 700));
@@ -164,6 +509,8 @@ module.exports = async (a, b, app) => {
       await click(a, ".sheet>button", 1);
       await shot(b, "hug");
       await shot(a, "afterhug");
+      await wait(a, "!document.querySelector('.sheet')");
+      await menu(a, 2);
       await click(a, ".bubble", 0, 20);
       for (let i = 0; i < 6; i++) {
         const value = await run(
@@ -181,8 +528,7 @@ module.exports = async (a, b, app) => {
       await shot(a, "arc-fade");
       await pause(390);
       assert.equal(a.getBounds().width, 132);
-      await hoverPet(a);
-      await click(a, ".fastbar button", 0);
+      await menu(a, 0);
       await wait(
         a,
         "document.activeElement === document.querySelector('.quick input')",
@@ -210,8 +556,7 @@ module.exports = async (a, b, app) => {
       await shot(a, "history");
       await click(a, ".lift");
       await click(a, ".bubble");
-      await hoverPet(a);
-      await click(a, ".fastbar button", 2);
+      await menu(a, 3);
       await wait(
         a,
         "document.activeElement===document.querySelector('.sheet input')",
@@ -325,6 +670,20 @@ module.exports = async (a, b, app) => {
       assert(
         await run(b, "return !document.querySelector('.nudge,.gate,.letter')"),
       );
+      await click(a, ".resident", 0, 70);
+      assert.equal(
+        await run(a, "return c.d.items.some(i=>i.kind==='wave')"),
+        false,
+      );
+      await click(a, ".resident", 0, 70);
+      await wait(
+        b,
+        "c.d.items.filter(i=>i.kind==='wave'&&!i.shown).length===1",
+      );
+      await run(b, "c.d.quiet=false");
+      await wait(b, "c.replyKind.value==='wave'");
+      await click(b, ".reply-token");
+      await wait(a, "c.replyKind.value==='wave'");
       console.log("PASS own pet, visit and return, silent delivery");
       console.log("PASS pointer walkthrough");
       app.exit(0);
@@ -525,8 +884,12 @@ module.exports = async (a, b, app) => {
         w,
         "c.d.items.filter(i=>i.kind==='sun').length===1&&!c.guest.value&&!c.away.value",
       );
-    for (const w of [a, b]) await run(w, "c.mode.value='浏览'");
-    for (const w of [a, b]) await wait(w, "c.other.value.available");
+    for (const w of [a, b]) {
+      w.showInactive();
+      await run(w, "c.readMail();c.size(true);c.mode.value='浏览'");
+    }
+    // The previous mutual pat leaves an optional reply on the desktop for 12 seconds.
+    for (const w of [a, b]) await wait(w, "c.other.value.available", 200);
     for (const w of [a, b]) await run(w, "c.forceTimers()");
     for (const w of [a, b]) await wait(w, "c.guest.value||c.away.value");
     await run(b, "c.disconnect()");

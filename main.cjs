@@ -19,11 +19,26 @@ const agentPreview = process.argv.includes("--agent-preview"),
   demo = preview || process.argv.includes("--demo"),
   test = process.argv.includes("--verify");
 let demoPort = 18787;
+const { classifyApp, sensedState } = require("./activity.cjs");
+let sampled = false;
 let activity = "未知",
   locked = false,
   worker;
 const profiles = new Map();
-const deepseekKey = !demo && !test && process.env.DEEPSEEK_API_KEY?.trim();
+function readDeepSeekKey() {
+  if (demo || test) return;
+  if (process.env.DEEPSEEK_API_KEY?.trim())
+    return process.env.DEEPSEEK_API_KEY.trim();
+  const root = app.isPackaged ? path.resolve(__dirname, "../../..") : __dirname;
+  if (app.isPackaged && !fs.existsSync(path.join(root, "agent.cjs"))) return;
+  try {
+    const local = fs.readFileSync(path.join(root, ".env.local"), "utf8");
+    return require("node:util").parseEnv(local).DEEPSEEK_API_KEY?.trim();
+  } catch {
+    return;
+  }
+}
+const deepseekKey = readDeepSeekKey();
 delete process.env.DEEPSEEK_API_KEY;
 let quitting = false;
 function setupMenu(w, id) {
@@ -48,6 +63,15 @@ function setupMenu(w, id) {
     w.focus();
   };
   const restore = () => cmd("pet");
+  for (const event of ["show", "hide", "minimize", "restore"]) {
+    w.on(event, () => {
+      if (!w.webContents.isDestroyed())
+        w.webContents.send(
+          "pet-command",
+          event === "hide" || event === "minimize" ? "suspended" : "resumed",
+        );
+    });
+  }
   const hide = () => {
     w.webContents.send("pet-command", "pet");
     w.hide();
@@ -97,11 +121,16 @@ public class ActiveWindow {
  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint id);
 }
 '@
-while($true){
- $procId=0
+$parent=Get-Process -Id ${process.pid} -ErrorAction Stop
+while(!$parent.HasExited){
+ [uint32]$procId=0
  [void][ActiveWindow]::GetWindowThreadProcessId([ActiveWindow]::GetForegroundWindow(),[ref]$procId)
- (Get-Process -Id $procId -ErrorAction SilentlyContinue).ProcessName
- Start-Sleep 3
+ if($procId -eq ${process.pid}){if(!$previous){$previous="unknown";$previous}}else{
+   $name=(Get-Process -Id $procId -ErrorAction SilentlyContinue).ProcessName
+   if(!$name){$name='unknown'}
+   if($name -ne $previous){$name; $previous=$name}
+ }
+ Start-Sleep -Milliseconds 900
 }`;
   worker = spawn(
     "powershell.exe",
@@ -109,22 +138,20 @@ while($true){
     { windowsHide: true },
   );
   worker.on("error", () => (activity = "未知"));
-  worker.stdout.on("data", (d) => {
-    const n = d.toString().trim().toLowerCase();
-    activity = /^(code|devenv|idea64|pycharm64|cursor|webstorm64)$/.test(n)
-      ? "编程"
-      : /^(winword|excel|powerpnt|wps|et|wpp|onenote|acrord32)$/.test(n)
-        ? "办公"
-        : /^(cs2|valorant.*|league of legends|genshinimpact|dota2|minecraft.*)$/.test(
-              n,
-            )
-          ? "游戏"
-          : /^(vlc|spotify|cloudmusic|qqmusic|potplayer.*|bilibili)$/.test(n)
-            ? "娱乐"
-            : /^(chrome|msedge|firefox|brave)$/.test(n)
-              ? "浏览"
-              : "未知";
+  worker.once("close", () => {
+    activity = "未知";
+    sampled = false;
+    if (!quitting)
+      setTimeout(() => {
+        if (!quitting) sense();
+      }, 10000).unref();
   });
+  require("node:readline")
+    .createInterface({ input: worker.stdout })
+    .on("line", (line) => {
+      activity = classifyApp(line);
+      sampled = true;
+    });
 }
 ipcMain.handle("api", async ({ sender }, op, a, b) => {
   const profile = profiles.get(sender.id);
@@ -172,7 +199,14 @@ ipcMain.handle("api", async ({ sender }, op, a, b) => {
     return db.prepare("insert or replace into state values(1,?)").run(a);
   if (op === "sense") {
     const idle = powerMonitor.getSystemIdleTime();
-    return locked || idle >= 600 ? "离开" : idle >= 120 ? "发呆" : activity;
+    return {
+      state: sensedState(activity, idle, locked),
+      ready:
+        sampled ||
+        (test && !process.argv.includes("--sensor")) ||
+        (preview && !agentPreview),
+      locked,
+    };
   }
   if (op === "drag" && Number.isFinite(a) && Number.isFinite(b)) {
     const point = screen.getCursorScreenPoint(),
@@ -305,7 +339,11 @@ function open(id, i) {
 app.whenReady().then(async () => {
   powerMonitor.on("lock-screen", () => (locked = true));
   powerMonitor.on("unlock-screen", () => (locked = false));
-  if (!test && !preview) sense();
+  if (
+    (!test && (!preview || agentPreview)) ||
+    (test && process.argv.includes("--sensor"))
+  )
+    sense();
   if (demo || test) {
     const srv = require("./server.cjs").serve(
       test || preview ? 0 : demoPort,

@@ -385,10 +385,18 @@ const palette = computed(() => ({
             <path v-for="[k, d] in pixel.mail" :fill="palette[k]" :d="d" />
           </g>
         </g>
-        <g v-else-if="work">
-          <path d="M8 24h16v3h2v3H6v-3h2z" />
-          <path fill="#ddd9f9" d="M9 25h14v2h2v2H7v-2h2z" />
-          <path d="M12 26h2v1h-2zM15 26h2v1h-2zM18 26h2v1h-2z" />
+        <g v-else-if="work" class="keyboard">
+          <path fill="#30233a" d="M5 24h22v1h1v2h1v3h-1v1H4v-1H3v-3h1v-2h1z" />
+          <path fill="#9285bc" d="M6 25h20v1h1v2h1v2H4v-2h1v-2h1z" />
+          <path
+            v-for="i in 7"
+            :transform="'translate(' + (i * 3 + 2) + ' 0)'"
+            fill="#fff6ec"
+            d="M1 25h2v1H1zM0 27h2v1H0z"
+          />
+          <path fill="#ffd495" d="M11 29h10v1H11z" />
+          <path class="press" fill="#fe8267" d="M10 26h4v2h-4z" />
+          <path class="press second" fill="#fe8267" d="M18 26h4v2h-4z" />
         </g>
         <g v-else-if="play">
           <path d="M10 22h12v6H10z" />
@@ -484,12 +492,49 @@ svg {
   animation: sway 2s ease-in-out infinite alternate;
 }
 
-.work .paw,
+.work .paw {
+  animation: typeKey 0.56s infinite;
+  --reach: 2px;
+}
+.work .right {
+  --reach: -2px;
+  animation-delay: -0.28s;
+}
+.keyboard .press {
+  animation: pressKey 0.56s infinite;
+}
+.keyboard .second {
+  animation-delay: -0.28s;
+}
+@keyframes typeKey {
+  0%,
+  100% {
+    transform: translate(var(--reach), -4px);
+  }
+  34%,
+  48% {
+    transform: translate(var(--reach), 0);
+  }
+  75% {
+    transform: translate(var(--reach), -3px);
+  }
+}
+@keyframes pressKey {
+  0%,
+  22%,
+  65%,
+  100% {
+    opacity: 0;
+  }
+  32%,
+  50% {
+    opacity: 1;
+  }
+}
 .play .paw,
 .carry .paw {
   animation: tap 0.44s infinite alternate;
 }
-.work .right,
 .play .right,
 .carry .right {
   animation-delay: -0.44s;
