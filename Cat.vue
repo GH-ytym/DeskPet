@@ -1,145 +1,467 @@
 <script setup>
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 const p = defineProps({
   pink: Boolean,
+  coat: String,
+  wear: String,
   state: String,
   carry: Boolean,
   guest: Boolean,
   motion: String,
+  mail: Boolean,
 });
+const hug = computed(() => ["hug", "hugSent"].includes(p.motion));
 const joy = ref(false),
-  happy = computed(() => joy.value || p.motion === "petting"),
+  happy = computed(() => joy.value || hug.value || p.motion === "petting"),
   work = computed(() => ["办公", "学习", "编程", "专注"].includes(p.state)),
-  sleep = computed(() => ["发呆", "离开"].includes(p.state));
+  sleep = computed(
+    () =>
+      !p.carry &&
+      !p.motion &&
+      !happy.value &&
+      ["发呆", "离开"].includes(p.state),
+  );
 let timer;
 function pet() {
   joy.value = true;
   clearTimeout(timer);
   timer = setTimeout(() => (joy.value = false), 1800);
 }
+// Pixel rows are merged into one path per colour. Mirror only the symmetric layers.
+function sprite(rows, mirror = false) {
+  const layers = {};
+  rows.forEach((row, y) => {
+    if (mirror) {
+      row = row.padEnd(16, ".");
+      row += Array.from(row).reverse().join("");
+    }
+    for (const m of row.matchAll(/([^.])\1*/g)) {
+      const c = m[1],
+        w = m[0].length;
+      layers[c] =
+        (layers[c] || "") +
+        "M" +
+        m.index +
+        " " +
+        y +
+        "h" +
+        w +
+        "v1h-" +
+        w +
+        "Z";
+    }
+  });
+  return Object.entries(layers);
+}
+const profile = sprite([
+  "...........##......##",
+  "..........#ll#....#lc#",
+  "..........#lpl####lcc#",
+  ".........#lppclllcccc#",
+  "........#lcccccccsccc#",
+  ".......#lcccccccscccsc#",
+  "......#lcccscccccccccs#",
+  ".....#lcccccccccccccccs#",
+  ".....#ccccccccccccccscs#",
+  ".....#cc###ccccccccccss#",
+  "....#ccc#w#ccccccccsscs#",
+  "....#ccc###ccccccccccss#",
+  "...##wwc###cbbbcccccss#",
+  "...#wwwwwwccbbbcccccss#",
+  "....#wwwwwwcccccccsss#",
+  "....##wwwwwwcccsssss#",
+  "......##wwwwwsssss##",
+  "........##########",
+]);
+const flank = sprite([
+  ".......##############",
+  "......#scccccccsccscc##",
+  ".....#cccccccccssccsccl#",
+  "....#ccwwccccccccccccccl#",
+  "....#cwwwcccccccsccccccc#",
+  "....#swwwccccccscccccccs#",
+  "....#swwcccsssscccccccss#",
+  ".....#wwccs###sccccccss#",
+  ".....#wwcs#...#scccsss#",
+  ".....#####.....#######",
+]);
+const direction = ref(0);
+watch(
+  () => p.motion,
+  (action, _, cleanup) => {
+    direction.value = 0;
+    if (
+      action !== "spin" ||
+      matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+      return;
+    const frames = [1, 2, 2, 3, 4, 4, 5, 6, 6, 7, 0];
+    let i = 0;
+    const timer = setInterval(() => {
+      direction.value = frames[i++];
+      if (i === frames.length) clearInterval(timer);
+    }, 127);
+    cleanup(() => clearInterval(timer));
+  },
+);
+const pixel = {
+  face: sprite(
+    [
+      ".....###",
+      "....#llc#",
+      "....#lccc#",
+      "....#cppcc######",
+      "....#cpbpcclllll",
+      "....#cpbpcccsccs",
+      "....#ccpccccsccs",
+      "...#lccccccccccc",
+      "...#lccccccccccc",
+      "..#lccsccccccccc",
+      "..#lcccscccccccc",
+      "..#ccccccccccccc",
+      "..#cccscccccccww",
+      "..#ccccccccccwww",
+      "..#sccbbbcccwwww",
+      "...#scbbbccwwwww",
+      "....#sscccwwwwww",
+      ".....##ssccwwwww",
+      ".......###ssssss",
+      "..........######",
+    ],
+    true,
+  ),
+  torso: sprite(
+    [
+      ".......#########",
+      "......#lccccccww",
+      "......#ccccccwww",
+      ".....#lcccccwwww",
+      ".....#ccsccwwwww",
+      ".....#csccwwwwww",
+      ".....#scccwwwwww",
+      ".....#swwwwwwwww",
+      ".....#wwwww#ssss",
+      "......##########",
+    ],
+    true,
+  ),
+  tail: sprite([
+    "......###",
+    ".....#llw#",
+    ".....#cww#",
+    ".....#ccc#",
+    "....#sccs#",
+    "...#lcss#",
+    "###cccs#",
+    "#ccsss#",
+    "######",
+  ]),
+  paw: sprite([".###.", "#www#", "#wpw#", ".###."]),
+  heart: sprite([
+    "..####...####..",
+    ".#llll#.#llrr#.",
+    "#rlwrrr#rrrrrr#",
+    "#rlrrrrrrrrrrr#",
+    "#rrrrrrrrrrrrr#",
+    ".#rrrrrrrrrrd#.",
+    "..#rrrrrrrrd#..",
+    "...#rrrrrrd#...",
+    "....#rrrrd#....",
+    ".....#rrd#.....",
+    "......#d#......",
+    ".......#.......",
+  ]),
+  mail: sprite([
+    "################",
+    "#wwwwwwwwwwwwww#",
+    "##wwwwwwwwwwww##",
+    "#w##wwwwwwww##w#",
+    "#www##wwww##www#",
+    "#wwwww#rr#wwwww#",
+    "#wwwwwwrrwwwwww#",
+    "#pppppppppppppp#",
+    "################",
+  ]),
+};
+const palette = computed(() => ({
+  "#": "#30233a",
+  c: p.coat || "#aba4f0",
+  l: "color-mix(in srgb, " + (p.coat || "#aba4f0") + " 54%,white)",
+  s: "color-mix(in srgb, " + (p.coat || "#aba4f0") + " 72%,#492745)",
+  p: "#ffc4a4",
+  b: "#fc8387",
+  w: "#fff3dd",
+  r: "#fc4868",
+  d: "#ba3458",
+}));
 </script>
 <template>
   <svg
-    viewBox="0 0 150 142"
+    viewBox="0 0 32 31"
+    shape-rendering="crispEdges"
     @click="!motion && pet()"
     :class="{
+      lying: motion === 'lie',
       happy,
       work,
       sleep,
       carry,
       guest,
+      hugging: hug,
+      waving: motion === 'wave',
+      stretching: motion === 'stretch',
+      delivering: motion === 'mail',
       play: ['娱乐', '游戏'].includes(state),
     }"
     xmlns="http://www.w3.org/2000/svg"
   >
-    <ellipse cx="75" cy="130" rx="53" ry="7" fill="#594267" opacity=".14" />
+    <path fill="#251833" opacity=".23" d="M5 28h22v1h-2v1H7v-1H5z" />
     <g
-      :fill="pink ? '#ffb477' : '#aaa2ed'"
-      stroke="#412d46"
-      stroke-width="3.3"
-      stroke-linejoin="round"
-      stroke-linecap="round"
-      class="body"
+      v-if="direction >= 2 && direction <= 6"
+      fill="#30233a"
+      :transform="direction > 4 ? 'translate(32 0) scale(-1 1)' : ''"
     >
-      <g class="tail">
-        <path
-          d="M104 108Q126 117 128 94C128 78 146 78 145 96Q143 132 101 124Z"
-        />
-        <path d="M130 94Q136 91 143 96" fill="none" />
-      </g>
-      <path d="M47 80Q24 127 53 128H97Q124 128 103 80" />
-      <ellipse cx="75" cy="111" rx="23" ry="16" fill="#fff1da" stroke="none" />
-      <g class="head">
-        <g class="ear">
-          <path d="M24 58L27 23Q28 14 37 19L63 38" />
-          <path d="M34 46L35 29L49 38" stroke="none" fill="#ffdfca" />
-        </g>
-        <g transform="translate(150 0) scale(-1 1)">
-          <g class="ear">
-            <path d="M24 58L27 23Q28 14 37 19L63 38" />
-            <path d="M34 46L35 29L49 38" stroke="none" fill="#ffdfca" />
+      <g class="turnSteps">
+        <g v-if="direction === 2 || direction === 6">
+          <g transform="translate(22 15)">
+            <g class="tail">
+              <path v-for="[k, d] in pixel.tail" :fill="palette[k]" :d="d" />
+            </g>
+          </g>
+          <g transform="translate(1 18)">
+            <path v-for="[k, d] in flank" :fill="palette[k]" :d="d" />
+          </g>
+          <g transform="translate(0 3)">
+            <path v-for="[k, d] in profile" :fill="palette[k]" :d="d" />
+          </g>
+          <path d="M1 16h6v1H1zm1 3h5v1H2z" />
+          <path
+            v-if="wear !== '无'"
+            :fill="wear === '围巾' ? '#ee493a' : '#307f83'"
+            d="M8 21h10v2H8z"
+          />
+          <path v-if="wear === '铃铛'" fill="#ffbd42" d="M7 22h3v3H7z" />
+          <g v-for="x in [6, 19]" :transform="'translate(' + x + ' 26)'">
+            <path v-for="[k, d] in pixel.paw" :fill="palette[k]" :d="d" />
           </g>
         </g>
-        <path
-          d="M43 37Q75 22 107 37L121 46C147 84 117 99 75 99S3 84 29 46"
-          stroke="none"
-        />
-        <path
-          d="M51 34Q75 24 99 34M25 52C6 86 37 99 75 99S144 86 125 52"
-          fill="none"
-        />
-        <path
-          d="M62 33L64 40M75 31V42M88 33L86 40"
-          opacity=".38"
-          stroke-width="5"
-        />
-        <ellipse cx="75" cy="79" rx="24" ry="14" fill="#fff2dc" stroke="none" />
-        <g v-if="!happy && !sleep" class="eyes" fill="#40243b" stroke="none">
-          <g v-for="x in [49, 101]" :transform="'translate(' + x + ' 64)'">
-            <ellipse rx="6" ry="8" />
-            <circle cx="-2" cy="-3" r="2.4" fill="white" />
+        <g v-else>
+          <g transform="translate(1 19)">
+            <path
+              v-for="[k, d] in flank"
+              :fill="k === 'w' ? palette.s : palette[k]"
+              :d="d"
+            />
+          </g>
+          <g
+            :transform="
+              direction === 4
+                ? 'translate(0 2)'
+                : 'translate(-1 3) scale(.91 1)'
+            "
+          >
+            <path
+              v-for="[k, d] in pixel.face"
+              :fill="['p', 'b', 'w'].includes(k) ? palette.c : palette[k]"
+              :d="d"
+            />
+          </g>
+          <path v-if="wear === '围巾'" fill="#ef5046" d="M8 21h16v2H8z" />
+          <g
+            :transform="
+              'translate(16 17) rotate(' + (direction === 4 ? -34 : -6) + ')'
+            "
+          >
+            <path v-for="[k, d] in pixel.tail" :fill="palette[k]" :d="d" />
           </g>
         </g>
-        <path
-          v-else
-          :d="
-            happy
-              ? 'M42 65Q49 53 56 65M94 65Q101 53 108 65'
-              : 'M42 63Q49 70 56 63M94 63Q101 70 108 63'
-          "
-          fill="none"
-        />
-        <path d="M66 76Q70 83 75 76Q80 83 84 76M73 72H77" fill="none" />
-        <path d="M32 74H41M109 74H118" stroke="#f38484" stroke-width="7" />
-        <path
-          d="M16 64L27 67M15 77L26 76M134 64L123 67M135 77L124 76"
-          stroke-width="2"
-        />
       </g>
-      <g v-if="carry">
-        <rect x="42" y="91" width="66" height="36" rx="5" fill="#ffefcf" />
-        <path d="M44 94L75 114L106 94" fill="none" />
-      </g>
-      <g v-else-if="work">
-        <path d="M37 112H113L124 129H26Z" fill="#fff" />
-        <path d="M42 119H109" stroke-dasharray="5 5" />
-      </g>
-      <g v-else-if="play">
-        <rect x="44" y="100" width="62" height="25" rx="10" fill="#fff" />
-        <path d="M58 112H68M63 107V117M90 111H91" />
-      </g>
-      <path
-        v-else
-        d="M75 119L66 111C60 103 71 99 75 105C80 99 90 103 84 111Z"
-        fill="#ff676d"
-        stroke-width="2"
-      />
-      <ellipse class="paw" cx="45" cy="116" rx="12" ry="10" />
-      <ellipse class="paw right" cx="105" cy="116" rx="12" ry="10" />
-      <path
-        v-if="happy"
-        class="love"
-        d="M75 25L64 14C58 5 70 1 75 8C80 1 92 5 86 14Z"
-        fill="#ff646e"
-        stroke-width="2"
-      />
-      <text
-        v-else-if="sleep"
-        x="106"
-        y="25"
-        stroke="none"
-        fill="#52416d"
-        font-size="18"
-        class="love"
-      >
-        Zz
-      </text>
     </g>
+    <g
+      v-else
+      class="body"
+      :class="{ quarter: direction === 1 || direction === 7 }"
+      fill="#30233a"
+      :transform="direction === 7 ? 'translate(32 0) scale(-1 1)' : ''"
+    >
+      <g transform="translate(22 18)">
+        <g class="tail">
+          <path v-for="[k, d] in pixel.tail" :fill="palette[k]" :d="d" />
+        </g>
+      </g>
+      <g class="chest" transform="translate(0 19)">
+        <path v-for="[k, d] in pixel.torso" :fill="palette[k]" :d="d" />
+      </g>
+      <g class="head">
+        <g transform="translate(0 2)">
+          <path v-for="[k, d] in pixel.face" :fill="palette[k]" :d="d" />
+        </g>
+        <path
+          fill="#442453"
+          opacity=".15"
+          d="M24 8h3v2h1v2h1v5h-1v1h-1v1h-2v1H10v-1h12v-1h2v-2h1v-5h-1z"
+        />
+        <path
+          fill="#fff"
+          opacity=".37"
+          d="M6 9h3v1H6zM5 10h2v1H5zM10 6h4v1h-4z"
+        />
+        <g class="features">
+          <g v-if="!sleep && !happy && motion !== 'lie'" class="eyes">
+            <g v-for="x in [8, 21]" :transform="'translate(' + x + ' 12)'">
+              <path d="M0 0h3v4H0z" />
+              <path fill="white" d="M0 0h1v1H0z" />
+              <path fill="#91607a" d="M1 3h1v1H1z" />
+            </g>
+          </g>
+          <path
+            v-else-if="happy"
+            d="M7 14h1v-1h3v1h1v1h-1v-1H8v1H7zM20 14h1v-1h3v1h1v1h-1v-1h-3v1h-1z"
+          />
+          <path v-else d="M7 14h5v1H7zM20 14h5v1h-5z" />
+          <path
+            d="M15 15h2v2h-2zM13 16h1v1h-1zM18 16h1v1h-1zM14 17h1v1h-1zM17 17h1v1h-1z"
+          />
+          <path d="M0 14h4v1H0zM1 17h4v1H1zM28 14h4v1h-4zM27 17h4v1h-4z" />
+        </g>
+        <g v-if="wear === '蝴蝶结'">
+          <path d="M20 4h3v1h2V4h3v6h-3V9h-2v1h-3z" />
+          <path fill="#ff6588" d="M21 5h1v1h5v3h-1V8h-4v1h-1z" />
+          <path fill="#fff4aa" d="M23 6h2v2h-2z" />
+        </g>
+      </g>
+      <g class="collar" v-if="wear === '围巾'">
+        <path d="M8 21h16v3h-2v3h-4v-3H8z" />
+        <path fill="#ed4841" d="M9 21h14v2h-2v3h-2v-3H9z" />
+        <path fill="#ffab69" d="M10 21h8v1h-8zM19 24h2v1h-2z" />
+      </g>
+      <g class="collar" v-if="wear === '铃铛'">
+        <path fill="#347d81" d="M9 21h14v1H9z" />
+        <path d="M14 21h4v1h1v3h-1v1h-4v-1h-1v-3h1z" />
+        <path fill="#ffbe41" d="M14 22h4v3h-4z" />
+        <path fill="#fffed3" d="M14 22h2v1h-2z" />
+        <path d="M15 24h2v1h-2z" />
+      </g>
+      <Transition name="prop">
+        <g v-if="hug" class="token">
+          <g transform="translate(9 18)">
+            <path v-for="[k, d] in pixel.heart" :fill="palette[k]" :d="d" />
+          </g>
+        </g>
+        <g v-else-if="motion === 'gift'" class="token">
+          <path d="M9 20h3v-2h3v1h2v-1h3v2h3v4h-1v5H10v-5H9z" />
+          <path fill="#ffc456" d="M11 23h10v5H11z" />
+          <path
+            fill="#ff4f67"
+            d="M10 21h12v2H10zM15 23h2v5h-2zM13 19h2v1h-2zM17 19h2v1h-2z"
+          />
+        </g>
+        <g
+          v-else-if="['calendar', 'photo', 'note'].includes(motion)"
+          class="token"
+        >
+          <path d="M10 20h12v9H10z" />
+          <path fill="#fff3d3" d="M11 21h10v7H11z" />
+          <path fill="#ed596b" d="M11 21h10v2H11z" />
+          <path
+            v-if="motion === 'calendar'"
+            fill="#318775"
+            d="M13 25h2v1h1v-1h1v-1h2v1h-1v1h-1v1h-3v-1h-1z"
+          />
+          <path
+            v-else-if="motion === 'photo'"
+            fill="#62996a"
+            d="M12 27v-1h2v-2h2v1h2v1h2v1z"
+          />
+          <path v-else d="M13 24h6v1h-6zM13 26h4v1h-4z" />
+        </g>
+        <g
+          v-else-if="carry || mail"
+          class="letter"
+          @pointerdown="mail && $event.stopPropagation()"
+          @click="mail && ($event.stopPropagation(), $emit('read'))"
+        >
+          <g transform="translate(8 20)">
+            <path v-for="[k, d] in pixel.mail" :fill="palette[k]" :d="d" />
+          </g>
+        </g>
+        <g v-else-if="work">
+          <path d="M8 24h16v3h2v3H6v-3h2z" />
+          <path fill="#ddd9f9" d="M9 25h14v2h2v2H7v-2h2z" />
+          <path d="M12 26h2v1h-2zM15 26h2v1h-2zM18 26h2v1h-2z" />
+        </g>
+        <g v-else-if="play">
+          <path d="M10 22h12v6H10z" />
+          <path fill="#eee4ff" d="M11 23h10v4H11z" />
+          <path d="M12 24h3v1h-3zM13 23h1v3h-1z" />
+          <path fill="#ec5559" d="M18 24h2v2h-2z" />
+        </g>
+      </Transition>
+      <g v-for="x in [7, 20]" :transform="'translate(' + x + ' 24)'">
+        <g class="paw" :class="{ right: x === 20 }">
+          <path v-for="[k, d] in pixel.paw" :fill="palette[k]" :d="d" />
+        </g>
+      </g>
+      <path
+        v-if="happy && !hug"
+        class="love"
+        fill="#ff486a"
+        d="M13 2h2v1h2V2h2v3h-1v1h-1v1h-2V6h-1V5h-1z"
+      />
+      <path
+        v-else-if="sleep"
+        class="love"
+        d="M24 2h5v2h-2v1h-1v1h3v1h-5V5h1V4h2V3h-3z"
+      />
+    </g>
+    <Transition name="prop">
+      <g v-if="motion === 'ticket'" class="stub">
+        <path fill="#372748" d="M6 20h20v3h-1v2h1v4H6v-4h1v-2H6z" />
+        <path fill="#ffcf73" d="M7 21h18v1h-1v4h1v2H7v-2h1v-4H7z" />
+        <path
+          fill="#f46c69"
+          d="M10 23h2v1h1v-1h2v2h-1v1h-1v1h-1v-1h-1v-1h-1zM17 23h3v1h-3zM17 25h3v1h-3zM21 21h1v2h-1zM21 24h1v1h-1zM21 26h1v2h-1z"
+        />
+      </g>
+      <g v-else-if="motion === 'yarn'" class="wool">
+        <path
+          fill="#452038"
+          d="M4 20h5v1h1v1h1v5h-1v1H9v1H4v-1H3v-1H2v-5h1v-1h1z"
+        />
+        <path fill="#fa668d" d="M4 21h5v1h1v5H9v1H4v-1H3v-5h1z" />
+        <path
+          fill="#ffc0ba"
+          d="M4 23h2v-1h2v1H6v1H4zM4 26h2v-1h2v-1h2v1H8v1H6v1H4z"
+        />
+      </g>
+      <g
+        v-else-if="
+          motion === 'stars' || motion === 'pounce' || motion === 'highfive'
+        "
+        :class="motion === 'pounce' ? 'firefly' : 'spark'"
+      >
+        <path
+          v-for="x in motion === 'stars' ? [0, 12, 23] : [0]"
+          :transform="
+            'translate(' +
+            x +
+            ' ' +
+            (motion === 'highfive' ? 13 : x === 12 ? 0 : 5) +
+            ')'
+          "
+          fill="#ffd65f"
+          stroke="#7f4b36"
+          stroke-width=".45"
+          d="M2 0h1v2h2v1H3v2H2V3H0V2h2z"
+        />
+      </g>
+    </Transition>
   </svg>
 </template>
 <style scoped>
 svg {
   overflow: visible;
+  image-rendering: pixelated;
 }
 .body,
 .head,
@@ -161,9 +483,7 @@ svg {
   transform-origin: 10% 90%;
   animation: sway 2s ease-in-out infinite alternate;
 }
-.ear {
-  animation: twitch 5s infinite;
-}
+
 .work .paw,
 .play .paw,
 .carry .paw {
@@ -194,7 +514,7 @@ svg {
 }
 @keyframes breathe {
   50% {
-    transform: translateY(-3px) rotate(2deg);
+    transform: translateY(-1px);
   }
 }
 @keyframes blink {
@@ -216,49 +536,295 @@ svg {
     transform: rotate(10deg);
   }
 }
-@keyframes twitch {
-  80%,
-  92% {
-    transform: rotate(0);
-  }
-  86% {
-    transform: rotate(-10deg);
-  }
-}
 @keyframes tap {
   to {
-    transform: translateY(-10px);
+    transform: translateY(-2px);
   }
 }
 @keyframes nap {
   0%,
   100% {
-    transform: translateY(7px) rotate(6deg);
+    transform: translateY(1px) rotate(6deg);
   }
   50% {
-    transform: translateY(12px) rotate(9deg);
+    transform: translateY(2px) rotate(9deg);
   }
 }
 @keyframes wave {
   to {
-    transform: translate(14px, -23px) rotate(32deg);
+    transform: translate(3px, -5px) rotate(32deg);
   }
 }
 @keyframes bounce {
   50% {
-    transform: translateY(-8px);
+    transform: translateY(-2px);
   }
 }
 @keyframes float {
   to {
-    transform: translateY(-12px);
+    transform: translateY(-2px);
     opacity: 0.2;
   }
 }
 @keyframes arrive {
   from {
-    transform: translateX(55px);
+    transform: translateX(11px);
     opacity: 0;
+  }
+}
+.token,
+.letter {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.token,
+.delivering .letter {
+  animation: present 0.6s ease-in-out 3 alternate;
+}
+.hugging .paw {
+  animation: embrace 0.75s ease-in-out infinite alternate;
+}
+.hugging .right {
+  animation-name: embraceRight;
+}
+.waving .right {
+  animation: hello 0.4s ease-in-out 6 alternate;
+}
+.stretching .body {
+  animation: stretch 2.8s ease-in-out;
+  transform-origin: bottom center;
+}
+.prop-leave-active {
+  animation: none !important;
+  pointer-events: none;
+}
+.prop-enter-active,
+.prop-leave-active {
+  transition: opacity 0.16s ease;
+}
+.prop-enter-from,
+.prop-leave-to {
+  opacity: 0;
+}
+@keyframes present {
+  to {
+    transform: translateY(-1px) rotate(-5deg);
+  }
+}
+@keyframes embrace {
+  to {
+    transform: translate(3px, -1px) rotate(22deg);
+  }
+}
+@keyframes embraceRight {
+  to {
+    transform: translate(-3px, -1px) rotate(-22deg);
+  }
+}
+@keyframes hello {
+  from {
+    transform: translate(2px, -3px);
+  }
+  to {
+    transform: translate(4px, -6px) rotate(36deg);
+  }
+}
+@keyframes stretch {
+  45% {
+    transform: scale(1.08, 0.84);
+  }
+  75% {
+    transform: scale(0.94, 1.04);
+  }
+}
+.body,
+.head,
+.tail,
+.eyes,
+.paw,
+.love,
+.token,
+.letter {
+  animation-timing-function: steps(5, end) !important;
+}
+.quarter .features {
+  transform: translate(-2px, 0) scaleX(0.93);
+}
+.quarter .head {
+  translate: -1px 1px;
+}
+.turnSteps {
+  animation: pivot 0.23s steps(3) infinite alternate;
+}
+@keyframes pivot {
+  to {
+    translate: 0 -1.2px;
+  }
+}
+.lying .head {
+  animation: settle 3.8s steps(9) both !important;
+}
+.lying .chest,
+.lying .collar {
+  animation: tuck 3.8s steps(8) both;
+}
+.lying .paw {
+  animation: reachOut 3.8s steps(6) both;
+}
+.lying .tail {
+  animation: lowerTail 3.8s steps(8) both;
+}
+@keyframes settle {
+  0%,
+  100% {
+    transform: none;
+  }
+  16%,
+  78% {
+    transform: translateY(5.5px) rotate(-3deg);
+  }
+  45% {
+    transform: translateY(5px) rotate(-2deg);
+  }
+}
+@keyframes tuck {
+  0%,
+  100% {
+    translate: 0;
+  }
+  15%,
+  82% {
+    translate: 0 3px;
+    opacity: 0;
+  }
+}
+@keyframes reachOut {
+  0%,
+  100% {
+    transform: none;
+  }
+  12%,
+  82% {
+    transform: translateY(1px) scale(1.3, 1.1);
+  }
+}
+@keyframes lowerTail {
+  18%,
+  82% {
+    transform: rotate(40deg) translate(-1px, 1px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .stub,
+  .wool {
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  .stub {
+    animation: offer 1.4s ease-in-out infinite;
+  }
+  @keyframes offer {
+    50% {
+      transform: translateY(-2px) rotate(-5deg);
+    }
+  }
+  .wool {
+    animation: roll 2s 0.35s ease-in-out alternate 2 both;
+  }
+  @keyframes roll {
+    0% {
+      transform: translate(-23px, -6px) rotate(-310deg) scale(0.55);
+      opacity: 0;
+    }
+    22% {
+      opacity: 1;
+    }
+    40% {
+      transform: translate(-13px, 0) rotate(-175deg);
+    }
+    61% {
+      transform: translate(-8px, -4px) rotate(-105deg);
+    }
+    90%,
+    100% {
+      transform: none;
+    }
+  }
+  .spark {
+    animation: glimmer 1.1s infinite alternate;
+  }
+  @keyframes glimmer {
+    from {
+      opacity: 0.2;
+      translate: 0 2px;
+    }
+    to {
+      opacity: 1;
+      translate: 0 -2px;
+    }
+  }
+  .firefly {
+    animation: chase 2.2s ease-in-out 2;
+  }
+  @keyframes chase {
+    0%,
+    100% {
+      translate: 23px 11px;
+    }
+    50% {
+      translate: 0 16px;
+    }
+    75% {
+      translate: 6px 1px;
+    }
+  }
+  .pounce .body {
+    animation: leap 2.2s ease-in-out 2;
+  }
+  @keyframes leap {
+    25% {
+      transform: scaleY(0.88);
+    }
+    49% {
+      transform: translate(-3px, -2px) rotate(-7deg);
+    }
+    60% {
+      transform: scaleY(0.93);
+    }
+  }
+  .groom .head {
+    animation: wash 1s ease-in-out 4;
+  }
+  @keyframes wash {
+    50% {
+      transform: translateY(2px) rotate(9deg);
+    }
+  }
+  .groom .right {
+    animation: lick 1s ease-in-out 4;
+  }
+  @keyframes lick {
+    35%,
+    70% {
+      transform: translate(-3px, -7px) rotate(-30deg);
+    }
+  }
+  .highfive .paw:not(.right) {
+    animation: tapPaw 1.8s 0.5s ease-in-out 2 !important;
+  }
+  @keyframes tapPaw {
+    50%,
+    62% {
+      transform: translate(-8px, -10px) rotate(-30deg);
+    }
+  }
+  .stars .head {
+    animation: lookUp 2.1s ease-in-out 2;
+  }
+  @keyframes lookUp {
+    50% {
+      transform: translateY(-1px) rotate(-6deg);
+    }
   }
 }
 </style>

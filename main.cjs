@@ -14,12 +14,17 @@ const path = require("path"),
   fs = require("fs"),
   { spawn } = require("child_process");
 const { DatabaseSync } = require("node:sqlite");
-const demo = process.argv.includes("--demo"),
+const agentPreview = process.argv.includes("--agent-preview"),
+  preview = agentPreview || process.argv.includes("--portal-preview"),
+  demo = preview || process.argv.includes("--demo"),
   test = process.argv.includes("--verify");
+let demoPort = 18787;
 let activity = "未知",
   locked = false,
   worker;
 const profiles = new Map();
+const deepseekKey = !demo && !test && process.env.DEEPSEEK_API_KEY?.trim();
+delete process.env.DEEPSEEK_API_KEY;
 let quitting = false;
 function setupMenu(w, id) {
   const pixels = Buffer.alloc(32 * 32 * 4);
@@ -77,7 +82,7 @@ function setupMenu(w, id) {
   w.once("closed", () => tray.destroy());
   return { menu, hide, restore, tray };
 }
-if (test)
+if (test || preview)
   app.setPath(
     "userData",
     fs.mkdtempSync(path.join(app.getPath("temp"), "gebi-")),
@@ -122,14 +127,43 @@ while($true){
   });
 }
 ipcMain.handle("api", async ({ sender }, op, a, b) => {
-  const { db, id, w, controls } = profiles.get(sender.id);
+  const profile = profiles.get(sender.id);
+  if (!profile) return;
+  const { db, id, w, controls } = profile;
   if (op === "menu") controls.menu.popup({ window: w });
   if (op === "hide") controls.hide();
   if (op === "restore") controls.restore();
+  const key = deepseekKey;
+  if (op === "agent") {
+    if (
+      !w.isVisible() ||
+      !key ||
+      profile.pending ||
+      Date.now() < (profile.nextRequest || 0)
+    )
+      return null;
+    try {
+      const stored = JSON.parse(
+        db.prepare("select data from state where k=1").get()?.data || "{}",
+      );
+      if (!stored.cloud) return null;
+      profile.pending = true;
+      profile.nextRequest = Date.now() + 2000;
+      return await require("./agent.cjs").decide(JSON.parse(a), key);
+    } catch {
+      return null;
+    } finally {
+      profile.pending = false;
+    }
+  }
   if (op === "load")
     return {
       id,
       demo,
+      demoPort,
+      preview,
+      agentPreview,
+      hasKey: !!key,
       test,
       home: process.argv.includes("--home"),
       json: db.prepare("select data from state where k=1").get()?.data,
@@ -173,19 +207,25 @@ ipcMain.handle("api", async ({ sender }, op, a, b) => {
     const old = w.getBounds(),
       area = screen.getDisplayMatching(old).workArea;
     const sizes = {
-      chat: [326, 444],
+      hint: [Math.max(264, Number(b) || 0), 188],
+      chat: [326, 438],
       bar: [326, 201],
       arc: [310, 310],
       popup: [330, 442],
       full: [424, 604],
     };
-    const [width, height] = (sizes[a] || [b ? 264 : 132, 132]).map((n, i) =>
-      Math.min(n, i ? area.height : area.width),
-    );
+    const [width, height] = (
+      sizes[a] || [typeof b === "number" ? b : 132, 132]
+    ).map((n, i) => Math.min(n, i ? area.height : area.width));
+    const anchor = w.rightSide ? old.x + 132 : old.x + old.width;
+    w.rightSide = a === true && width > 132 && anchor - width < area.x;
     w.setBounds({
       x: Math.max(
         area.x,
-        Math.min(area.x + area.width - width, old.x + old.width - width),
+        Math.min(
+          area.x + area.width - width,
+          anchor - (w.rightSide ? 132 : width),
+        ),
       ),
       y: Math.max(
         area.y,
@@ -194,6 +234,7 @@ ipcMain.handle("api", async ({ sender }, op, a, b) => {
       width,
       height,
     });
+    return w.rightSide;
   }
   if (op === "quit") w.close();
   if (
@@ -220,12 +261,22 @@ ipcMain.handle("api", async ({ sender }, op, a, b) => {
 function open(id, i) {
   const db = new DatabaseSync(path.join(app.getPath("userData"), id + ".db"));
   db.exec("create table if not exists state(k integer primary key,data text)");
+  if (test && id === "A")
+    db.prepare("insert or ignore into state values(1,?)").run(
+      JSON.stringify({
+        notes: [
+          { title: "旧版备忘", kind: "自己", date: "2026-01-01", id: "legacy" },
+        ],
+      }),
+    );
   const { width, height, x, y } = screen.getPrimaryDisplay().workArea;
   const w = new BrowserWindow({
     width: 132,
     height: 132,
-    x: x + Math.max(0, width - 158 - i * 456),
-    y: y + Math.max(0, height - 154),
+    x:
+      x +
+      Math.max(0, preview ? width / 2 + 118 - i * 370 : width - 158 - i * 456),
+    y: y + Math.max(0, preview ? height / 2 - 66 : height - 154),
     transparent: true,
     frame: false,
     resizable: false,
@@ -247,19 +298,27 @@ function open(id, i) {
     profiles.delete(key);
   });
   if (test)
-    w.webContents.on("console-message", (_, m) => console.log(id, m.message));
+    w.webContents.on("console-message", (e) => console.log(id, e.message));
   w.loadFile(path.join(__dirname, "dist/index.html"));
   return w;
 }
 app.whenReady().then(async () => {
   powerMonitor.on("lock-screen", () => (locked = true));
   powerMonitor.on("unlock-screen", () => (locked = false));
-  if (!test) sense();
+  if (!test && !preview) sense();
   if (demo || test) {
-    const srv = require("./server.cjs").serve(18787, "127.0.0.1");
+    const srv = require("./server.cjs").serve(
+      test || preview ? 0 : demoPort,
+      "127.0.0.1",
+      path.join(app.getPath("userData"), "demo-relay.db"),
+    );
     srv.on("error", () =>
       dialog.showErrorBox("演示端口被占用", "请先退出已打开的演示。"),
     );
+    if (test || preview) {
+      await require("node:events").once(srv, "listening");
+      demoPort = srv.address().port;
+    }
     const a = open("A", 0),
       b = open("B", 1);
     if (test) require("./verify.cjs")(a, b, app);

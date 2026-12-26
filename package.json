@@ -1,13 +1,14 @@
 {
   "name": "gebi",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "main": "main.cjs",
   "scripts": {
     "build": "vite build && esbuild server.ts --platform=node --outfile=server.cjs",
     "start": "electron .",
     "server": "node server.cjs",
-    "test": "node test.cjs",
+    "test": "node test.cjs && node agent-test.cjs",
     "verify": "electron . --verify",
+    "walk": "electron . --verify --walk",
     "pack": "npm run build && node pack.cjs"
   },
   "dependencies": {

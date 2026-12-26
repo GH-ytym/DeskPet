@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { ref, reactive, computed, watch, onMounted, nextTick } from "vue";
+import { classify, topics, diary } from "./companion.mjs";
 import Cat from "./Cat.vue";
+import Cottage from "./Cottage.vue";
 const clip = navigator.clipboard;
 const parcel = ref(false),
   carrying = ref(false),
   demo = ref(false);
-let parcelTimer;
+let parcelTimer, carryTimer;
 const api = window.desk,
   uid = () => crypto.randomUUID(),
   fresh = () => uid().replaceAll("-", "");
@@ -16,6 +18,10 @@ const day = (t = Date.now()) =>
 const clock = (t) => new Date(t).toTimeString().slice(0, 5);
 const d = reactive<any>({
   name: "小林",
+  device: fresh(),
+  pet: { id: uid(), name: "栗子", coat: "#aaa2ed", wear: "铃铛" },
+  partner: null,
+  visits: false,
   url: "ws://127.0.0.1:8787",
   room: "",
   share: false,
@@ -26,7 +32,11 @@ const d = reactive<any>({
   daily: "",
   last: "",
   allow: true,
+  cloud: false,
+  lively: true,
+  skips: 0,
 });
+const visible = ref(true);
 const tab = ref("陪伴"),
   mini = ref(true),
   online = ref(false),
@@ -79,7 +89,7 @@ const together = computed(
     working(state.value) &&
     working(other.value.state),
 );
-const peer = computed(() => other.value.name || "隔壁"),
+const peer = computed(() => other.value.name || d.partner?.owner || "隔壁"),
   match = computed(
     () =>
       online.value &&
@@ -95,7 +105,60 @@ let start = 0,
   boot = Date.now(),
   cool = 0,
   session = "";
-function toast(msg) {
+const destination = ref(""),
+  exiting = ref(false),
+  receipt = ref("");
+let resizeTimer, receiptTimer;
+const bare = computed(
+  () => mini.value && !arc.value && !chat.value && !popup.value,
+);
+const quickTools = ref(false);
+let hoverTimer, pressTimer;
+const reading = computed(() =>
+  mini.value ? chat.value && expanded.value : tab.value === "聊天",
+);
+const unread = computed(() => d.items.some((i) => i.unread));
+function readMail() {
+  parcel.value = false;
+  for (const i of d.items) if (i.unread) delete i.unread;
+}
+
+function approach() {
+  hover.value = true;
+}
+function holdTools() {
+  clearTimeout(hoverTimer);
+}
+function leaveTools() {
+  clearTimeout(hoverTimer);
+  hoverTimer = setTimeout(() => (quickTools.value = false), 220);
+}
+function hideTools() {
+  clearTimeout(hoverTimer);
+  quickTools.value = false;
+}
+
+const showHint = computed(() => bare.value && !!notice.value);
+const company = computed(() => !busy.value && (guest.value || parcel.value));
+function resize(mode, delay = 0) {
+  clearTimeout(resizeTimer);
+  exiting.value = false;
+  const apply = async () => {
+    rightSide.value = !!(await api("size", mode, sideWidth.value));
+  };
+  if (delay) resizeTimer = setTimeout(apply, delay);
+  else apply();
+}
+function followHint() {
+  const to = destination.value;
+  notice.value = "";
+  if (to === "聊天") openChat(true);
+  else if (to === "陪伴") small(to);
+  else if (to) show(to);
+}
+function toast(msg, to = "") {
+  hideTools();
+  destination.value = to;
   notice.value = msg;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => (notice.value = ""), 4800);
@@ -117,10 +180,17 @@ let grab,
   animationTimer,
   direction = -1,
   walk = 0;
+const sequence = ref(0);
 function animate(name, ms = 1200) {
+  sequence.value++;
   clearTimeout(animationTimer);
   motion.value = name;
   animationTimer = setTimeout(() => (motion.value = ""), ms);
+}
+function trick(name) {
+  size(true);
+  sleeping.value = roaming.value = false;
+  setTimeout(() => animate(name, name === "spin" ? 1580 : 3810), 260);
 }
 function rest() {
   if (arc.value) size(true);
@@ -135,12 +205,23 @@ function stroll() {
   walk = 0;
 }
 function touch() {
+  resetRhythm();
   if (arc.value) size(true);
   if (sleeping.value) rest();
-  else animate("petting");
+  else {
+    animate("petting");
+  }
+}
+function touchPeer() {
+  if (online.value) {
+    lastTouch = Date.now();
+    act("轻轻摸了你");
+    if (lastTouch - lastReceived <= 10000 && leader.value) mutual();
+  }
 }
 function begin(e) {
   if (e.button !== 0) return;
+  hideTools();
   grab = {
     x: e.clientX,
     y: e.clientY,
@@ -149,6 +230,14 @@ function begin(e) {
     moved: false,
   };
   e.currentTarget.setPointerCapture(e.pointerId);
+  clearTimeout(pressTimer);
+  if (bare.value)
+    pressTimer = setTimeout(() => {
+      if (!grab || grab.moved || !bare.value) return;
+      grab.held = true;
+      notice.value = "";
+      quickTools.value = true;
+    }, 480);
 }
 function drag(e) {
   if (!grab || !(e.buttons & 1)) return;
@@ -157,6 +246,8 @@ function drag(e) {
     Math.hypot(e.screenX - grab.down, e.screenY - grab.top) < 5
   )
     return;
+  if (grab.held) return;
+  clearTimeout(pressTimer);
   grab.moved = true;
   roaming.value = false;
   clearTimeout(animationTimer);
@@ -164,8 +255,14 @@ function drag(e) {
   api("drag", grab.x, grab.y);
 }
 function land() {
+  clearTimeout(pressTimer);
   if (grab?.moved) animate("land", 480);
-  else if (grab) touch();
+  else if (grab && !grab.held) {
+    if (motion.value === "ticket") acceptTicket();
+    else if (motion.value === "hug" && online.value && !sleeping.value)
+      act("送来一个拥抱");
+    else touch();
+  }
   grab = null;
 }
 setInterval(async () => {
@@ -187,11 +284,11 @@ setInterval(async () => {
   if (!(await api("step", direction))) direction *= -1;
 }, 45);
 const shortcuts = computed(() => [
-  ...pages,
-  ["主页", "主页", "M3 11L12 3L21 11V21H15V14H9V21H3Z"],
+  ...pages.slice(0, 4),
+  ["主页", "小屋", "M3 11L12 3L21 11V21H15V14H9V21H3Z"],
 ]);
 function point(i) {
-  const a = (i * Math.PI) / 12;
+  const a = (i * Math.PI) / 8;
   return {
     right: 40 + 213 * Math.cos(a) + "px",
     bottom: 40 + 213 * Math.sin(a) + "px",
@@ -200,21 +297,31 @@ function point(i) {
 }
 function wheel() {
   if (arc.value || chat.value || popup.value) return size(true);
+  notice.value = "";
   arc.value = true;
-  api("size", "arc");
+  resize("arc");
 }
 function small(key) {
   if (key === "主页") return show("主页");
-  if (key === "聊天") return openChat();
+  if (key === "聊天") return openChat(unread.value);
   if (key === "备忘") {
+    kind.value = d.room ? "共同" : "自己";
     chosen.value = day();
+    manualDate = false;
     compose();
   }
   mini.value = true;
   arc.value = chat.value = false;
   popup.value = key;
   notice.value = "";
-  api("size", "popup");
+  resize("popup");
+  if (key === "备忘" || key === "递送")
+    nextTick(() => {
+      if (popup.value === key)
+        document
+          .querySelector<HTMLInputElement>(".sheet input[placeholder]")
+          ?.focus();
+    });
 }
 function dropped(e) {
   over.value = false;
@@ -244,26 +351,140 @@ function offer() {
   if (mini.value) small("递送");
   else show("递送");
 }
+const resident = computed(() => d.pet);
+const portal = computed(
+  () =>
+    (bare.value ||
+      (chat.value && !expanded.value && motion.value === "whisper")) &&
+    !busy.value &&
+    !company.value &&
+    !homeCross.value &&
+    !visitorCross.value &&
+    !away.value &&
+    d.partner &&
+    [
+      "hug",
+      "mail",
+      "gift",
+      "note",
+      "photo",
+      "whisper",
+      "highfive",
+      "stars",
+      "yarn",
+    ].includes(motion.value),
+);
+const rightSide = ref(false),
+  homeCross = ref(""),
+  visitorCross = ref("");
+function crossing(flag, phase, leavesWhenTrue) {
+  let timeout;
+  watch(
+    flag,
+    (active) => {
+      clearTimeout(timeout);
+      if (!mini.value) {
+        phase.value = "";
+        return;
+      }
+      const leaving = active === leavesWhenTrue;
+      phase.value = leaving ? "depart" : "arrive";
+      timeout = setTimeout(() => (phase.value = ""), leaving ? 1360 : 2390);
+    },
+    { flush: "sync" },
+  );
+}
+crossing(away, homeCross, true);
+crossing(company, visitorCross, false);
+const sideWidth = computed(() =>
+  company.value || visitorCross.value
+    ? 324
+    : homeCross.value || portal.value || away.value
+      ? 212
+      : 132,
+);
+function enterGate() {
+  if (motion.value === "mail") openChat(true);
+  else if (motion.value === "hug") act("送来一个拥抱");
+  else if (motion.value === "whisper") openChat(true);
+  else show("主页");
+}
+const leader = computed(() => d.partner && d.pet.id < d.partner.id);
+let lastTouch = 0,
+  lastReceived = 0,
+  nextGrowth = 0,
+  nextVisit = Date.now() + 90000,
+  returnTime = 0;
+function memory(kind, label, value = "") {
+  if (!d.room) return show("配对");
+  queue({
+    op: "house",
+    kind,
+    label,
+    value,
+    author: d.name,
+    created: Date.now(),
+  });
+  log(label);
+}
+function mutual() {
+  lastTouch = lastReceived = 0;
+  memory("match", "刚好，你也在想我");
+  animate("petting", 2200);
+}
+function socialTick() {
+  const t = Date.now();
+  if (returnTime && t >= returnTime) {
+    away.value = false;
+    returnTime = 0;
+  }
+  if (together.value && leader.value && t >= nextGrowth) {
+    memory("sun", "一起专注，窗台多了一束光");
+    nextGrowth = t + 15 * 60000;
+  }
+  if (
+    t < nextVisit ||
+    !d.visits ||
+    !other.value.visits ||
+    busy.value ||
+    working(state.value) ||
+    !idleState(state.value) ||
+    !other.value.available ||
+    !leader.value ||
+    guest.value ||
+    away.value
+  )
+    return;
+  away.value = true;
+  returnTime = t + 12000;
+  nextVisit = t + 30 * 60000;
+  memory("visit", "两只猫一起坐了一会儿");
+}
 const petState = computed(() =>
   online.value && other.value.state && other.value.state !== "未共享"
     ? other.value.state
-    : state.value,
+    : d.partner
+      ? "未知"
+      : state.value,
 );
 const chat = ref(false),
   quick = ref(""),
   thread = ref(),
   input = ref();
 const expanded = ref(false);
+watch(reading, (v) => {
+  if (v) readMail();
+});
 const pages = [
-  ["聊天", "发消息", "M3 5h18v12H9l-6 4z M8 10h8"],
+  ["聊天", "聊天", "M3 5h18v12H9l-6 4z M8 10h8"],
   [
     "递送",
     "文件与定时发送",
     "M3 7l9-4 9 4v11l-9 4-9-4z M3 7l9 4 9-4M12 11v11M8 5l9 4",
   ],
   ["陪伴", "双人互动", "M12 21 3 12C-2 4 8 0 12 7C16 0 26 4 21 12Z"],
-  ["备忘", "待办与提醒", "M5 4h14v17H5z M9 3h6v3H9z M8 13l3 3 5-6"],
-  ["回顾", "生活记录", "M3 6h18v15H3zM7 3v5M17 3v5M3 11h18M8 16h3"],
+  ["备忘", "我们的约定", "M5 4h14v17H5z M9 3h6v3H9z M8 13l3 3 5-6"],
+  ["回顾", "小屋回忆", "M3 6h18v15H3zM7 3v5M17 3v5M3 11h18M8 16h3"],
   [
     "配对",
     "配对与设置",
@@ -271,12 +492,15 @@ const pages = [
   ],
 ];
 function openChat(full = false) {
+  const folding = chat.value && expanded.value && !full;
+  notice.value = "";
   arc.value = false;
   popup.value = "";
   mini.value = true;
   chat.value = true;
   expanded.value = full;
-  api("size", full ? "chat" : "bar");
+  if (full) parcel.value = false;
+  resize(full ? "chat" : "bar", folding ? 245 : 0);
   nextTick(() => {
     input.value?.focus();
     if (thread.value) thread.value.scrollTop = thread.value.scrollHeight;
@@ -300,7 +524,7 @@ window.onPetCommand((cmd) => {
   if (cmd === "petting") return touch();
   if (cmd === "pet") size(true);
   else if (cmd === "chat") openChat();
-  else if (cmd === "settings") small("配对");
+  else if (cmd === "settings") show("配对");
   else show("主页");
 });
 window.addEventListener("keydown", (e) => {
@@ -312,23 +536,60 @@ window.addEventListener("keydown", (e) => {
 function quickSend() {
   if (!d.room) return mini.value ? small("配对") : show("配对");
   if (!quick.value.trim()) return;
-  queue({ body: quick.value.trim(), when: "立即送" });
+  receipt.value = queue({ body: quick.value.trim(), when: "立即送" });
+  clearTimeout(receiptTimer);
+  receiptTimer = setTimeout(() => (receipt.value = ""), 2300);
   quick.value = "";
+  if (mini.value && !expanded.value && online.value && !busy.value) {
+    animate("whisper", 2400);
+  }
 }
-function size(v) {
-  arc.value = false;
-  popup.value = "";
-  chat.value = false;
-  mini.value = v;
-  api("size", v ? true : "full", guest.value || parcel.value);
+function size(v, keepNotice = false) {
+  const finish = () => {
+    arc.value = chat.value = exiting.value = false;
+    popup.value = "";
+    mini.value = v;
+    resize(v ? (showHint.value ? "hint" : true) : "full");
+  };
+  hideTools();
+  if (v && !keepNotice) notice.value = "";
+  if (
+    v &&
+    !bare.value &&
+    !matchMedia("(prefers-reduced-motion: reduce)").matches
+  ) {
+    if (exiting.value) return;
+    exiting.value = true;
+    clearTimeout(resizeTimer);
+    const node = document.querySelector(
+      mini.value ? ".sheet, .quick, .orbit" : "main",
+    );
+    const token = (resizeTimer = setTimeout(finish, 420));
+    node?.addEventListener("animationend", function done(event) {
+      if (
+        event.target !== node ||
+        !["fold", "retract"].includes(event.animationName)
+      )
+        return;
+      node.removeEventListener("animationend", done);
+      if (exiting.value && token === resizeTimer) finish();
+    });
+  } else finish();
 }
-watch([guest, parcel], () => {
-  if (mini.value && !chat.value && !popup.value && !arc.value) size(true);
+watch([bare, over, sleeping, away], hideTools);
+const extraSpace = computed(() => showHint.value || quickTools.value);
+watch([extraSpace, sideWidth], ([hint, width], [oldHint, oldWidth]) => {
+  if (!bare.value || exiting.value) return;
+  resize(
+    hint ? "hint" : true,
+    !hint && width < oldWidth ? 480 : !hint && oldHint ? 250 : 0,
+  );
 });
 function show(x) {
   notice.value = "";
   if (mini.value) size(false);
   tab.value = x;
+  if (x === "聊天") parcel.value = false;
   if (x === "聊天")
     nextTick(() => {
       if (thread.value) thread.value.scrollTop = thread.value.scrollHeight;
@@ -341,6 +602,10 @@ function signal() {
   send({
     type: "state",
     name: d.name,
+    pet: d.pet,
+    visits: d.visits,
+    companion: willing.value,
+    available: d.visits && !busy.value && idleState(state.value),
     state: d.share ? state.value : "未共享",
     need: d.share ? want.value : "",
     until: busy.value || !d.allow ? 0 : until.value,
@@ -357,19 +622,27 @@ watch(
     () => d.quiet,
     () => d.allow,
     () => d.name,
+    () => JSON.stringify(d.pet),
+    () => d.visits,
+    () => d.lively,
+    () => visible.value,
+    sleeping,
   ],
   signal,
 );
 watch(together, (v) => {
-  if (v) start = Date.now();
-  else if (start) {
+  if (v) {
+    start = Date.now();
+    nextGrowth = start + 60000;
+  } else if (start) {
     log("共同专注", Date.now() - start);
     start = 0;
   }
 });
 watch(match, (v) => {
   if (v) {
-    toast("刚好都有空，去隔壁坐坐吧");
+    if (playable.value && !motion.value)
+      animate(paired.value ? "highfive" : "wave", 2700);
     cool = Date.now() + 300000;
   }
 });
@@ -384,13 +657,26 @@ function act(msg) {
   if (!online.value) return toast("对方还没上线");
   send({ type: "act", msg });
   log(msg);
+  if (msg === "送来一个拥抱") {
+    hideTools();
+    animate("hugSent", 2600);
+  }
 }
-function visit() {
+function visit(fromControl = false) {
+  if (fromControl === true && !bare.value && online.value) {
+    size(true);
+    setTimeout(() => {
+      if (online.value) visit();
+    }, 310);
+    return;
+  }
   if (!online.value) return toast("对方还没上线");
   away.value = !away.value;
+  returnTime = away.value ? Date.now() + 15000 : 0;
   log(away.value ? "去隔壁串门" : "召回桌宠");
 }
 function clearPeer() {
+  returnTime = lastReceived = lastTouch = 0;
   online.value = false;
   other.value = {};
   away.value = guest.value = false;
@@ -412,6 +698,7 @@ function connect() {
     status.value = "地址不可用";
     return;
   }
+  socket.onopen = () => send({ type: "hello", device: d.device });
   socket.onclose = (e) => {
     clearPeer();
     status.value = e.code === 4002 ? "房间已满" : "断线重连中";
@@ -423,12 +710,26 @@ function connect() {
       if (typeof a.connected === "boolean" && !a.type) {
         clearPeer();
         online.value = a.connected;
-        status.value = a.connected ? "在线" : "等对方加入";
-        if (a.connected) {
+        status.value = a.connected
+          ? "在线"
+          : d.partner
+            ? "对方离线"
+            : "等对方加入";
+        if (a.paired) {
           session = uid();
           signal();
           flush();
         }
+        return;
+      }
+      if (a.type === "stored") {
+        const it = d.items.find((i) => i.mine && i.id === a.id);
+        if (it) it.stored = session;
+        flush();
+        return;
+      }
+      if (a.type === "full") {
+        toast("暂存空间已满");
         return;
       }
       if (a.type === "match") {
@@ -436,20 +737,54 @@ function connect() {
         return;
       }
       if (a.type === "state") {
+        if (
+          a.pet &&
+          typeof a.pet.id === "string" &&
+          typeof a.pet.name === "string" &&
+          /^#[0-9a-f]{6}$/i.test(a.pet.coat)
+        ) {
+          d.partner = {
+            owner: String(a.name).slice(0, 12),
+            id: a.pet.id,
+            name: a.pet.name.slice(0, 10),
+            coat: a.pet.coat,
+            wear: a.pet.wear,
+          };
+        }
         a.until = other.value.until;
         if (a.away && !guest.value) {
           log("隔壁来串门");
-          if (!busy.value) toast("有客人来啦");
         }
         guest.value = !!a.away;
         other.value = a;
         return;
       }
       if (a.type === "act") {
+        if (a.msg === "play") {
+          if (
+            paired.value &&
+            !leader.value &&
+            playable.value &&
+            !motion.value &&
+            !grab &&
+            Date.now() >= cool &&
+            joint.includes(a.action)
+          )
+            perform(a.action);
+          return;
+        }
+        if (a.msg === "轻轻摸了你") {
+          if (!busy.value) animate("petting");
+          lastReceived = Date.now();
+          if (lastTouch && lastReceived - lastTouch <= 10000 && leader.value)
+            mutual();
+        }
+        if (!busy.value && a.msg === "送来一个拥抱") animate("hug", 4500);
         if (a.msg === "送客") away.value = false;
         else if (!busy.value) {
           log("收到 · " + a.msg);
-          toast(peer.value + " · " + a.msg);
+          if (!["送来一个拥抱", "轻轻摸了你"].includes(a.msg))
+            animate("wave", 2500);
         }
         return;
       }
@@ -498,6 +833,15 @@ function connect() {
           });
         }
         d.items.push(it);
+        if (it.op === "house") {
+          log(it.label || "小屋有新变化");
+          if (
+            !busy.value &&
+            ["match", "note", "gift", "photo"].includes(it.kind)
+          ) {
+            animate(it.kind === "match" ? "petting" : it.kind, 3400);
+          }
+        }
         deliver();
       }
       await save();
@@ -524,13 +868,25 @@ function join(code) {
     return toast("请检查服务地址和 32 位邀请码");
   if (d.room && (d.room !== code || d.url !== u.origin))
     return toast("请先解除当前配对");
+  if (!d.room && draft.value.trim() === code && !d.pet.custom)
+    Object.assign(d.pet, { name: "橘子", coat: "#ffb477", wear: "围巾" });
   d.url = u.origin;
   draft.value = d.room = code;
   connect();
 }
 function unpair() {
   if (!confirm("解除配对并清空本机的双人记录和待发项？个人备忘保留。")) return;
+  if (ticket) {
+    ticket = null;
+    animate("", 1);
+  }
+  resetRhythm();
+  quick.value = "";
+  nextTicket = 0;
+  d.partner = null;
   d.items = [];
+  until.value = 0;
+  want.value = "";
   d.notes = d.notes.filter((n) => n.kind === "自己");
   d.logs = [];
   draft.value = d.room = "";
@@ -539,15 +895,18 @@ function unpair() {
   status.value = "未配对";
 }
 function flush() {
-  if (!online.value) return;
-  const it = d.items.find((i) => i.mine && !i.ok);
-  if (!it || it.sent === session) return;
+  if (!session || ws?.readyState !== 1) return;
+  const it = d.items.find((i) => i.mine && !i.ok && i.stored !== session);
+  if (!it || (it.sent === session && Date.now() - it.lastTry < 10000)) return;
   it.sent = session;
+  it.lastTry = Date.now();
   send({ ...it, type: "item" });
 }
 function queue(data) {
-  d.items.push({ ...data, mine: true, id: uid(), at: Date.now(), ok: false });
+  const id = uid();
+  d.items.push({ ...data, mine: true, id, at: Date.now(), ok: false });
   flush();
+  return id;
 }
 function deliver() {
   for (const i of d.items) {
@@ -561,13 +920,16 @@ function deliver() {
     if (busy.value && !["立即送", "放在桌上"].includes(w)) continue;
     i.shown = true;
     log("收到" + (i.file ? "文件" : "留言") + " · " + w);
-    if (!busy.value && w !== "放在桌上") {
-      parcel.value = true;
-      clearTimeout(parcelTimer);
-      parcelTimer = setTimeout(() => (parcel.value = false), 8000);
+    if (!reading.value) {
+      i.unread = true;
+      if (!busy.value && w !== "放在桌上") {
+        if (i.file) {
+          parcel.value = true;
+          clearTimeout(parcelTimer);
+          parcelTimer = setTimeout(() => (parcel.value = false), 6500);
+        } else animate("mail", 5000);
+      }
     }
-    if (!busy.value && w !== "放在桌上")
-      toast("隔壁的桌宠送来了" + (i.file ? "一份文件" : "一条留言"));
   }
 }
 async function pick(f) {
@@ -599,7 +961,8 @@ function submit() {
   if (!text.value.trim() && !file.value) return toast("写一句话或拖入文件");
   if (when.value === "定时送" && !time.value) return toast("请选择时间");
   carrying.value = true;
-  setTimeout(() => (carrying.value = false), 3000);
+  clearTimeout(carryTimer);
+  carryTimer = setTimeout(() => (carrying.value = false), 2950);
   queue({
     body: text.value,
     file: file.value,
@@ -609,8 +972,9 @@ function submit() {
   text.value = "";
   file.value = null;
   when.value = "立即送";
-  if (popup.value) size(true);
-  if (!online.value) toast("待连接后发送");
+  if (popup.value) size(true, true);
+  if (!mini.value)
+    toast(!online.value ? "等待对方领取" : "已交给" + resident.value.name);
 }
 function sync(n) {
   if (n.kind === "共同") {
@@ -621,6 +985,7 @@ function sync(n) {
 function add() {
   if (!note.value.trim()) return;
   if (kind.value !== "自己" && !d.room) return toast("请先配对");
+  if (due.value) chosen.value = due.value.slice(0, 10);
   if (kind.value === "提醒 TA") {
     if (!due.value) return toast("请选择时间");
     queue({
@@ -628,7 +993,7 @@ function add() {
       title: note.value,
       due: new Date(due.value).toISOString(),
     });
-    toast("已提出提醒");
+    if (!mini.value) toast("已提出提醒");
   } else {
     const old = d.notes.find((n) => n.id === edit.value);
     const n = old || { id: uid(), kind: kind.value, done: false };
@@ -641,7 +1006,15 @@ function add() {
   }
   edit.value = due.value = note.value = "";
   editing.value = false;
-  if (popup.value) size(true);
+  if (mini.value) animate("calendar", 2300);
+  else if (kind.value !== "提醒 TA")
+    toast(
+      (kind.value === "共同" ? "已添加共同约定" : "已添加个人约定") +
+        " · " +
+        chosen.value.slice(5).replace("-", "/"),
+      "备忘",
+    );
+  if (popup.value) size(true, true);
 }
 function toggle(n) {
   n.done = !n.done;
@@ -650,6 +1023,8 @@ function toggle(n) {
 }
 function tick() {
   now.value = Date.now();
+  flush();
+  socialTick();
   deliver();
   if (ws && ws.bufferedAmount) progress.value = ws.bufferedAmount;
   if (busy.value) return;
@@ -662,24 +1037,14 @@ function tick() {
       Date.parse(n.due) <= now.value,
   );
   if (n) {
-    toast(n.title);
+    toast(n.title, "备忘");
     n.rang = true;
   }
   if (d.daily && clock(now.value) === d.daily && d.last !== day()) {
     d.last = day();
-    toast("到约好的休息时间啦");
+    animate("stretch", 3200);
   }
-  if (
-    d.allow &&
-    online.value &&
-    now.value > cool &&
-    !working(state.value) &&
-    ["娱乐", "浏览", "发呆"].includes(other.value.state) &&
-    Math.random() < 0.01
-  ) {
-    toast(guest.value ? "两只桌宠碰了碰爪" : "要不要去隔壁坐坐？");
-    cool = now.value + 600000;
-  }
+  agentTick();
 }
 const shown = computed(() =>
   d.items.filter((i) => !i.op && (i.mine || i.shown)).reverse(),
@@ -736,9 +1101,42 @@ function removeNote() {
   edit.value = "";
   editing.value = false;
 }
+function relativeDate(i) {
+  const date = new Date(now.value);
+  date.setDate(date.getDate() + i);
+  return day(+date);
+}
+let manualDate = false;
+watch(note, (title) => {
+  if (popup.value !== "备忘" || manualDate || exiting.value) return;
+  const days =
+    title.match(
+      /今天|今晚|明天|明早|明晚|后天|(?:下周|周|星期)[一二三四五六日天]/g,
+    ) || [];
+  if (
+    days.length !== 1 ||
+    /(大后天|上周|下星期|上星期|这周|本周|下下周)/.test(title)
+  ) {
+    chooseDay(day(), false);
+    return;
+  }
+  const token = days[0];
+  const weekday = "一二三四五六日".indexOf(token.slice(-1).replace("天", "日"));
+  let offset = token.startsWith("明") ? 1 : token === "后天" ? 2 : 0;
+  if (token.includes("周") || token.includes("星期")) {
+    const diff = weekday - ((new Date().getDay() + 6) % 7);
+    offset = token.startsWith("下周") ? diff + 7 : (diff + 7) % 7;
+  }
+  chooseDay(relativeDate(offset), false);
+});
+function chooseDay(date, manual = true) {
+  manualDate = manual;
+  chosen.value = date;
+  if (due.value) due.value = date + due.value.slice(10);
+}
 function compose(n = null) {
   edit.value = n?.id || "";
-  kind.value = n?.kind || "自己";
+  kind.value = n?.kind || (d.room ? "共同" : "自己");
   note.value = n?.title || "";
   due.value = n?.due
     ? day(Date.parse(n.due)) + "T" + clock(Date.parse(n.due))
@@ -762,15 +1160,322 @@ const shared = computed(() =>
 const mins = computed(() =>
   Math.floor(entries.value.reduce((a, b) => a + b.ms, 0) / 60000),
 );
+const hasKey = ref(false),
+  cloud = computed(() => hasKey.value && d.cloud),
+  inferred = ref<any>(null),
+  thinking = ref(false);
+const labels = {
+  plan: "约定",
+  rest: "休息后送",
+  game: "游戏后送",
+  hug: "送抱抱",
+  night: "送晚安",
+  none: "无建议",
+  error: "暂不可用",
+};
+const suggestion = computed(
+  () => inferred.value || classify(quick.value, day(now.value)),
+);
+const label = computed(() => {
+  if (!quick.value.trim() || !d.room) return "";
+  const intent = suggestion.value?.intent;
+  if (
+    intent === "plan" &&
+    (note.value || edit.value || quick.value.length > 100)
+  )
+    return "";
+  if (intent === "hug" && !online.value) return "";
+  return (
+    labels[intent] ||
+    (cloud.value && quick.value.length <= 300
+      ? thinking.value
+        ? "…"
+        : "理解"
+      : "")
+  );
+});
+let revision = 0;
+watch(
+  [quick, cloud, () => d.room],
+  () => {
+    revision++;
+    inferred.value = null;
+  },
+  { flush: "sync" },
+);
+async function assist() {
+  if (!label.value || thinking.value) return;
+  const body = quick.value.trim(),
+    result = suggestion.value;
+  if (!result) {
+    const rev = revision;
+    thinking.value = true;
+    try {
+      const answer = await api(
+        "agent",
+        JSON.stringify({ type: "intent", draft: body, day: day() }),
+      ).catch(() => null);
+      if (rev === revision) inferred.value = answer || { intent: "error" };
+    } finally {
+      thinking.value = false;
+    }
+    return;
+  }
+  if (result.intent === "plan") {
+    small("备忘");
+    chooseDay(result.date);
+    note.value = body;
+    due.value = result.time ? result.date + "T" + result.time : "";
+    quick.value = "";
+    return;
+  }
+  if (result.intent === "hug") {
+    act("送来一个拥抱");
+    if (/^(抱抱|抱一下|拥抱)[！!。~～]*$/.test(body)) quick.value = "";
+    return;
+  }
+  if (result.intent === "night") {
+    quickSend();
+    animate("lie", 3800);
+    return;
+  }
+  if (["rest", "game"].includes(result.intent)) {
+    receipt.value = queue({
+      body,
+      when: result.intent === "game" ? "游戏结束" : "等 TA 休息",
+    });
+    quick.value = "";
+    clearTimeout(receiptTimer);
+    receiptTimer = setTimeout(() => (receipt.value = ""), 2300);
+  }
+}
+const idleState = (s) => ["浏览", "发呆", "娱乐"].includes(s);
+
+document.addEventListener("visibilitychange", () => {
+  visible.value = !document.hidden;
+});
+const willing = computed(
+  () =>
+    visible.value &&
+    d.allow &&
+    d.share &&
+    d.lively &&
+    !busy.value &&
+    idleState(state.value),
+);
+const paired = computed(
+  () =>
+    willing.value &&
+    online.value &&
+    other.value.companion === true &&
+    idleState(other.value.state),
+);
+const playable = computed(
+  () =>
+    visible.value &&
+    d.lively &&
+    !busy.value &&
+    idleState(state.value) &&
+    bare.value &&
+    !roaming.value &&
+    !over.value &&
+    !notice.value &&
+    !unread.value &&
+    !parcel.value &&
+    !carrying.value &&
+    !away.value &&
+    !guest.value &&
+    !homeCross.value &&
+    !visitorCross.value &&
+    !quickTools.value,
+);
+const joint = ["highfive", "yarn", "stars"];
+let blocked = false,
+  pending = false,
+  nextScene = Date.now() + 90000,
+  justFinished = false,
+  round = 0,
+  ticket = null,
+  active = "",
+  epoch = 0,
+  nextTicket = 0;
+function resetRhythm() {
+  d.skips = 0;
+  nextTicket = 0;
+  nextScene = Date.now() + 90000;
+}
+function memories() {
+  return topics(
+    shared.value.filter((n) => !n.date || n.date >= day()),
+    d.items,
+    Date.now(),
+  );
+}
+function acceptTicket() {
+  const selected = memories().find(
+    (t) => t.id === ticket?.id && t.draft === ticket.draft,
+  );
+  ticket = null;
+  animate("petting");
+  resetRhythm();
+  if (selected && !quick.value && d.room) {
+    openChat();
+    quick.value = selected.draft;
+  }
+}
+function perform(action, topic = null) {
+  if (action === "quiet") return;
+  active = action;
+  ticket = topic;
+  animate(action, action === "ticket" ? 8500 : 4600);
+  if (joint.includes(action)) cool = Date.now() + 360000;
+}
+watch(motion, (m, prev) => {
+  if (prev === active && active && m !== active) {
+    if (active === "ticket" && ticket && !m && playable.value) {
+      d.skips = Math.min(4, d.skips + 1);
+      nextTicket = Date.now() + 1800000 * (1 + d.skips);
+    }
+    ticket = null;
+    active = "";
+  }
+});
+watch(
+  [playable, paired, cloud, state, () => d.room, () => d.allow, leader],
+  () => {
+    epoch++;
+    if (
+      active &&
+      (!playable.value ||
+        (joint.includes(active) && !paired.value) ||
+        (active === "ticket" && !d.allow))
+    )
+      animate("", 1);
+    nextScene =
+      Date.now() +
+      (justFinished
+        ? 12000
+        : paired.value
+          ? leader.value
+            ? 45000
+            : 67000
+          : 90000);
+  },
+);
+watch(state, (s, old) => {
+  justFinished = working(old) && idleState(s);
+  if (justFinished) nextScene = Date.now() + 12000;
+});
+async function agentTick(force = "") {
+  if (
+    (!force && (blocked || Date.now() < nextScene)) ||
+    pending ||
+    !playable.value ||
+    grab ||
+    motion.value
+  )
+    return;
+  const stamp = epoch,
+    late = new Date().getHours() >= 22 || new Date().getHours() < 6;
+  const sharedPlay = paired.value && leader.value && Date.now() >= cool;
+  const candidates =
+    d.room && d.allow && !quick.value && Date.now() > nextTicket
+      ? memories()
+      : [];
+  const choices = [
+    "quiet",
+    "stretch",
+    "lie",
+    "groom",
+    "pounce",
+    ...(sharedPlay ? joint : []),
+    ...(candidates.length ? ["ticket"] : []),
+  ];
+  const event = justFinished
+    ? "break"
+    : paired.value
+      ? match.value
+        ? "match"
+        : "free"
+      : "solo";
+  let action = justFinished
+      ? "stretch"
+      : sharedPlay
+        ? late
+          ? "stars"
+          : Math.random() < 0.5
+            ? "highfive"
+            : "yarn"
+        : candidates.length && round % 3 === 1
+          ? "ticket"
+          : ["groom", "pounce", "stretch", "lie"][round % 4],
+    index = 0;
+  if (force) action = force;
+  nextScene = Date.now() + (100000 + Math.random() * 75000) * (1 + d.skips);
+  pending = true;
+  try {
+    if (cloud.value && !force) {
+      const answer = await api(
+        "agent",
+        JSON.stringify({
+          type: "scene",
+          event,
+          late,
+          choices,
+          topics: candidates.map((c) => c.tag),
+        }),
+      ).catch(() => null);
+      if (answer) {
+        action = answer.action;
+        index = answer.index;
+      }
+    }
+    if (
+      epoch !== stamp ||
+      grab ||
+      !playable.value ||
+      motion.value ||
+      !choices.includes(action)
+    )
+      return;
+    const topic = candidates[index];
+    if (
+      action === "ticket" &&
+      (quick.value ||
+        !topic ||
+        !memories().some((c) => c.id === topic.id && c.draft === topic.draft))
+    )
+      return;
+    if (joint.includes(action)) {
+      if (!paired.value || !leader.value || Date.now() < cool) return;
+      send({ type: "act", msg: "play", action });
+    }
+    justFinished = false;
+    round++;
+    perform(action, action === "ticket" ? topic : null);
+  } finally {
+    pending = false;
+  }
+}
 onMounted(async () => {
   const r = await api("load");
+  blocked = r.preview || r.test;
+  hasKey.value = r.hasKey;
   demo.value = r.demo || r.test;
   if (r.json) Object.assign(d, JSON.parse(r.json));
+  if (!r.json || !JSON.parse(r.json).pet) {
+    if (r.id === "B") {
+      d.pet.name = "橘子";
+      d.pet.coat = "#ffb477";
+      d.pet.wear = "围巾";
+    }
+    await save();
+  }
   for (const n of d.notes) n.date ||= day();
   if (demo.value)
     Object.assign(d, {
       name: r.id === "A" ? "小林" : "小周",
-      url: "ws://127.0.0.1:18787",
+      url: "ws://127.0.0.1:" + r.demoPort,
       room: "a".repeat(32),
       share: true,
     });
@@ -780,8 +1485,106 @@ onMounted(async () => {
   if (d.room) connect();
   else tab.value = "配对";
   if (r.home) show("主页");
+  if (r.agentPreview) {
+    mode.value = "浏览";
+    d.notes.push({
+      kind: "共同",
+      title: "周末一起看电影",
+      id: "example",
+      date: day(),
+    });
+    let i = 0;
+    const play = () => {
+      if (!bare.value || !online.value || busy.value) return;
+      const action = [
+        "groom",
+        "yarn",
+        "pounce",
+        "highfive",
+        "stars",
+        "ticket",
+        "stretch",
+        "lie",
+      ][i++ % 8];
+      perform(action, action === "ticket" ? memories()[0] : null);
+    };
+    const first = setTimeout(play, 1400),
+      loop = setInterval(play, 6400);
+    window.addEventListener(
+      "pointerdown",
+      () => {
+        clearTimeout(first);
+        clearInterval(loop);
+        blocked = false;
+      },
+      { once: true },
+    );
+  } else if (r.preview) {
+    mode.value = "浏览";
+    d.allow = false;
+    let index = 0;
+    const play = () => {
+      if (!bare.value || !d.partner || busy.value) return;
+      const n = index++ % 6;
+      if (n === 0 || n === 3) {
+        const spin = (r.id === "A") === (n === 0);
+        animate(spin ? "spin" : "lie", spin ? 1580 : 3810);
+        return;
+      }
+      const phase = n < 3 ? n - 1 : n - 2;
+      if (phase === 0 || phase === 2) {
+        if ((phase === 0) === (r.id === "A") && !away.value && !guest.value) {
+          visit();
+          returnTime = Date.now() + 4300;
+        }
+        return;
+      }
+      const kind =
+        phase === 1
+          ? r.id === "B"
+            ? "mail"
+            : "gift"
+          : r.id === "A"
+            ? "hug"
+            : "photo";
+      animate(kind, 3700);
+    };
+    const first = setTimeout(play, 1200),
+      loop = setInterval(play, 7300);
+    window.addEventListener(
+      "pointerdown",
+      () => {
+        clearTimeout(first);
+        clearInterval(loop);
+      },
+      { once: true },
+    );
+  }
   if (r.test)
     window.check = {
+      quick,
+      assist,
+      label,
+      motion,
+      paired,
+      agentTick,
+      due,
+      openChat,
+      playable,
+      returnNow: () => {
+        returnTime = 1;
+        socialTick();
+      },
+      forceTimers: () => {
+        nextGrowth = nextVisit = 0;
+        socialTick();
+      },
+      memory,
+      touch,
+      touchPeer,
+      animate,
+      resident,
+      socialTick,
       sleeping,
       roaming,
       rest,
@@ -836,9 +1639,30 @@ onMounted(async () => {
       }
     "
     @drop.prevent="dropped"
-    :class="{ mini, over }"
+    @mouseleave="leaveTools"
+    @mouseenter="quickTools && holdTools()"
+    :class="{ mini, over, exiting, rightSide }"
   >
     <template v-if="mini">
+      <Transition name="hint">
+        <div
+          class="fastbar"
+          v-if="quickTools && bare && !notice"
+          @mouseenter="holdTools"
+        >
+          <button @click="openChat()">聊天</button>
+          <button v-if="online" @click="act('送来一个拥抱')">抱抱</button>
+          <button @click="small('备忘')">约定</button>
+          <button @click="show('主页')">小屋</button>
+        </div>
+      </Transition>
+      <Transition name="hint"
+        ><div class="nudge" v-if="showHint">
+          <button class="hint" @click="followHint" :title="notice">
+            {{ notice }}<span v-if="destination"> ›</span>
+          </button>
+        </div></Transition
+      >
       <div class="orbit" v-if="arc" @click.self="size(true)">
         <button
           v-for="([k, label, path], i) in shortcuts"
@@ -848,10 +1672,15 @@ onMounted(async () => {
           :style="point(i)"
           @click="small(k)"
         >
-          <svg viewBox="0 0 24 24"><path :d="path" /></svg>{{ k }}
+          <svg viewBox="0 0 24 24"><path :d="path" /></svg
+          >{{
+            { 主页: "小屋", 递送: "递送", 陪伴: "互动", 备忘: "约定" }[k] || k
+          }}
         </button>
         <div class="moves">
-          <button @click="touch">抚摸</button
+          <button @click="trick('spin')">转圈</button
+          ><button @click="trick('lie')">趴下</button
+          ><button @click="touch">抚摸</button
           ><button @click="rest">{{ sleeping ? "唤醒" : "休眠" }}</button
           ><button @click="stroll">{{ roaming ? "停下" : "漫游" }}</button>
         </div>
@@ -861,7 +1690,7 @@ onMounted(async () => {
           <b>{{ pages.find((x) => x[0] === popup)?.[1] }}</b><button
             @click="show('主页')"
           >
-            主页 ↗
+            小屋 ↗
           </button>
         </div>
         <template v-if="popup === '递送'">
@@ -869,42 +1698,113 @@ onMounted(async () => {
             >{{ file?.name || "＋ 添加附件"
             }}<input hidden type="file" @change="pick($event.target.files[0])"
           /></label>
-          <input maxlength="2000" v-model="text" placeholder="消息或链接" />
+          <input
+            maxlength="2000"
+            v-model="text"
+            placeholder="消息或链接"
+            @keydown.enter.prevent="!$event.isComposing && submit()"
+          />
           <div class="row">
             <select v-model="when">
               <option v-for="x in deliveryTypes">{{ x }}</option></select
-            ><button class="primary" @click="submit">确认发送</button>
+            ><button
+              class="primary"
+              :disabled="!text.trim() && !file"
+              @click="submit"
+            >
+              确认发送
+            </button>
           </div>
           <input
             v-if="when === '定时送'"
             type="datetime-local"
             v-model="time"
           />
-          <button v-if="file" @click="file = null">移除附件</button>
+          <div class="row" v-if="file || text.trim()">
+            <button
+              v-if="when === '立即送'"
+              class="later"
+              @click="
+                when = '等 TA 休息';
+                submit();
+              "
+            >
+              等 TA 休息再送</button
+            ><button v-if="file" @click="file = null">移除附件</button>
+          </div>
         </template>
         <template v-if="popup === '陪伴'"
-          ><h3>{{ online ? peer + " · " + other.state : status }}</h3>
-          <button @click="visit">{{ away ? "召回" : "去串门" }}</button><button
+          ><h3>
+            {{
+              online
+                ? peer +
+                  " · " +
+                  (other.state === "未知" ? "在线" : other.state || "在线")
+                : status
+            }}
+          </h3>
+          <button :disabled="!online" @click="visit(true)">
+            {{ away ? "召回" : "去串门" }}</button><button
+            :disabled="!online"
             @click="act('送来一个拥抱')"
           >
             抱抱</button
-          ><button @click="until = until > now ? 0 : Date.now() + 300000">
-            {{ until > now ? "取消匹配" : "有空 5 分钟" }}
+          ><button
+            @click="until = until > now ? 0 : Date.now() + 300000"
+            :disabled="!d.allow || !online"
+          >
+            {{
+              !online
+                ? "等待上线"
+                : !d.allow
+                  ? "匹配已关闭"
+                  : until > now
+                    ? "取消匹配"
+                    : "有空 5 分钟"
+            }}
           </button></template
         >
         <template v-if="popup === '备忘'"
           ><input
             maxlength="150"
-            placeholder="待办事项"
+            placeholder="约定内容"
             v-model="note"
-            @keyup.enter="add"
-          /><input type="datetime-local" v-model="due" />
+            @keydown.enter.prevent="!$event.isComposing && add()"
+          />
+          <div class="row dates">
+            <button
+              v-for="(label, i) in ['今天', '明天', '后天']"
+              :class="{ active: chosen === relativeDate(i) }"
+              @click="chooseDay(relativeDate(i))"
+            >
+              {{ label }}
+            </button>
+            <input
+              aria-label="日期"
+              type="date"
+              :value="chosen"
+              @change="$event.target.value && chooseDay($event.target.value)"
+            />
+          </div>
+          <label class="row"
+            >{{ kind === "共同" ? "计划时间" : "提醒时间"
+            }}<input
+              type="time"
+              :value="due.slice(11)"
+              @change="
+                due = $event.target.value
+                  ? chosen + 'T' + $event.target.value
+                  : ''
+              "
+          /></label>
           <div class="row">
             <select v-model="kind">
               <option>自己</option>
               <option>共同</option>
               <option>提醒 TA</option></select
-            ><button class="primary" @click="add">添加</button>
+            ><button class="primary" :disabled="!note.trim()" @click="add">
+              添加
+            </button>
           </div></template
         >
         <template v-if="popup === '回顾'"
@@ -940,7 +1840,7 @@ onMounted(async () => {
             </button></template
           ></template
         >
-        <p v-if="notice">{{ notice }}</p>
+        <p role="status" v-if="notice">{{ notice }}</p>
       </div>
       <div class="quick" v-if="chat" :class="{ compact: !expanded }">
         <button
@@ -969,7 +1869,7 @@ onMounted(async () => {
           <b class="contact"
             ><i :class="{ live: online }"></i>{{ d.room ? peer : "隔壁" }}</b
           ><span v-if="!online">{{ status }}</span>
-          <button @click="show('主页')">主页</button>
+          <button @click="show('主页')">小屋</button>
         </div>
         <div v-if="expanded" ref="thread" class="thread">
           <p v-if="!d.room">
@@ -1023,12 +1923,32 @@ onMounted(async () => {
               }
             "
           /><button
+            v-if="label"
+            class="assist"
+            type="button"
+            :disabled="
+              thinking || ['none', 'error'].includes(suggestion?.intent)
+            "
+            :title="
+              label === '理解'
+                ? '将本条草稿交给 DeepSeek 判断意图'
+                : label === '送抱抱'
+                  ? '只送出拥抱动作'
+                  : label
+            "
+            @click="assist"
+          >
+            {{ label }}</button
+          ><button
             class="primary"
             aria-label="发送"
             title="发送"
             :disabled="!!d.room && !quick.trim()"
           >
-            <svg
+            <span v-if="receipt && !quick" role="status">{{
+              d.items.find((i) => i.id === receipt)?.ok ? "✓" : "…"
+            }}</span><svg
+              v-else
               viewBox="0 0 24 24"
               width="18"
               height="18"
@@ -1045,7 +1965,7 @@ onMounted(async () => {
       </div>
       <button
         class="bubble"
-        :class="{ opened: chat || arc || popup }"
+        :class="{ opened: chat || arc || popup, unread }"
         :aria-expanded="!!(chat || arc || popup)"
         :title="chat || arc || popup ? '收起' : '快捷菜单'"
         @click="wheel"
@@ -1057,37 +1977,107 @@ onMounted(async () => {
         @pointerdown="begin"
         @pointermove="drag"
         @pointerup="land"
-        @mouseenter="hover = true"
+        @mouseenter="approach"
         @mouseleave="hover = false"
         @pointercancel="grab = null"
         @contextmenu.prevent="api('menu')"
       >
-        <div class="friends">
-          <Cat
-            class="resident"
-            :motion="motion"
-            :class="[
-              motion,
-              {
-                alerting: notice,
-                walking: roaming && !hover && !arc && !popup && !chat,
-                snooze: sleeping,
-              },
-            ]"
-            :state="sleeping ? '离开' : petState"
-            :carry="carrying"
-            :pink="d.name === '小周'"
-          /><Cat
-            v-if="guest || parcel"
-            guest
-            :carry="parcel"
-            :state="other.state"
-            :pink="d.name !== '小周'"
-            @click="small(parcel ? '递送' : '陪伴')"
-          />
+        <div class="friends" :class="{ listening: portal }">
+          <Transition name="gate">
+            <button
+              v-if="portal"
+              class="gate"
+              :key="motion + sequence"
+              :class="motion"
+              :style="{ '--fur': d.partner.coat }"
+              @pointerdown.stop
+              @click.stop="enterGate"
+              :aria-label="
+                motion === 'mail'
+                  ? '听悄悄话'
+                  : motion === 'hug'
+                    ? '回抱'
+                    : '看隔壁'
+              "
+            >
+              <span class="breach"
+                ><Cat
+                  :coat="d.partner.coat"
+                  :wear="d.partner.wear"
+                  :state="petState"
+                  :motion="motion === 'hug' ? 'petting' : ''" /></span
+              ><span class="reach"><i></i></span>
+            </button>
+          </Transition>
+          <div
+            v-if="homeCross || away"
+            class="passage homeDoor"
+            :class="homeCross"
+            :key="'home' + homeCross"
+            @pointerdown.stop
+            @click.stop="away && visit()"
+          >
+            <button
+              v-if="away && !homeCross"
+              aria-label="召回"
+              class="pawprint"
+            >
+              🐾
+            </button>
+          </div>
+          <div
+            v-if="visitorCross"
+            class="passage visitorDoor"
+            :class="visitorCross"
+            :key="'guest' + visitorCross"
+          ></div>
+          <Transition name="cross" :duration="{ enter: 2220, leave: 1170 }">
+            <div v-if="!away" class="lane homeLane">
+              <Cat
+                class="resident"
+                :motion="motion"
+                :class="[
+                  motion,
+                  {
+                    travelling: carrying,
+                    walking: roaming && !hover && !arc && !popup && !chat,
+                    snooze: sleeping,
+                  },
+                ]"
+                :state="sleeping ? '离开' : state"
+                :carry="carrying"
+                :mail="!busy && !carrying && !parcel && motion === 'mail'"
+                @read="openChat(true)"
+                :coat="resident.coat"
+                :wear="resident.wear"
+                :title="resident.name"
+              /></div
+          ></Transition>
+          <Transition name="cross" :duration="{ enter: 2220, leave: 1170 }">
+            <div v-if="company" class="lane visitorLane">
+              <Cat
+                guest
+                :data-owner="d.partner?.id"
+                :carry="parcel"
+                :state="petState"
+                :coat="d.partner?.coat"
+                :wear="d.partner?.wear"
+                @click.stop="parcel ? openChat(true) : touchPeer()"
+                @pointerdown.stop
+              /></div
+          ></Transition>
         </div></div
     ></template>
     <template v-else>
+      <nav class="dock" v-if="['主页', '聊天', '备忘', '递送'].includes(tab)">
+        <button
+          v-for="k in ['聊天', '主页', '备忘']"
+          :class="{ active: k === tab || (k === '聊天' && tab === '递送') }"
+          @click="show(k)"
+        >
+          {{ k === "备忘" ? "约定" : k === "主页" ? "小屋" : k }}
+        </button>
+      </nav>
       <header>
         <button
           v-if="tab !== '主页'"
@@ -1098,7 +2088,7 @@ onMounted(async () => {
           ‹
         </button>
         <strong>{{
-          tab === "主页" ? "隔壁" : pages.find((x) => x[0] === tab)?.[1]
+          tab === "主页" ? "我们的小屋" : pages.find((x) => x[0] === tab)?.[1]
         }}</strong>
         <span
           v-if="notice"
@@ -1106,52 +2096,28 @@ onMounted(async () => {
           :title="notice"
           @click="notice = ''"
           >{{ notice }}</span><button
-          class="close"
-          title="返回桌宠"
-          @click="size(true)"
+          v-if="tab === '主页'"
+          title="设置"
+          class="gear"
+          @click="show('配对')"
         >
-          ×
-        </button>
+          ⚙</button
+        ><button class="close" title="返回桌宠" @click="size(true)">×</button>
       </header>
-      <section class="home" v-if="tab === '主页'">
-        <div class="banner">
-          <div>
-            <h2>{{ online ? peer : d.name }}</h2>
-            <div class="contact">
-              <i :class="{ live: online }"></i
-              >{{ online ? other.state : status }}
-            </div>
-            <button v-if="!d.room" @click="show('配对')">
-              连接另一台电脑 →
-            </button>
-            <button v-else @click="d.quiet = !d.quiet">
-              {{ d.quiet ? "解除免打扰" : "免打扰" }}
-            </button>
-          </div>
-          <Cat :state="petState" :pink="d.name === '小周'" />
-        </div>
-        <div class="tiles">
-          <button
-            v-for="([key, label, path], i) in pages"
-            :key="key"
-            @click="show(key)"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              width="25"
-              height="25"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.9"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <path :d="path" />
-            </svg>
-            {{ label }}
-          </button>
-        </div>
-      </section>
+      <Cottage
+        v-if="tab === '主页'"
+        :d="d"
+        :online="online"
+        :status="status"
+        :peer="peer"
+        :state="state"
+        :remote="petState"
+        :together="together"
+        @navigate="show"
+        @memory="memory"
+        @touch="touchPeer"
+        @outfit="(p) => (d.pet = { ...p, custom: true })"
+      />
       <section v-if="tab === '聊天'" class="dialogPage">
         <div class="row">
           <b>{{ peer }}</b><span>{{ status }}</span>
@@ -1187,12 +2153,26 @@ onMounted(async () => {
           </div>
         </div>
         <form class="row" @submit.prevent="quickSend">
-          <button type="button" @click="show('递送')">＋</button
+          <button type="button" title="文件与定时发送" @click="show('递送')">
+            ＋</button
           ><input v-model="quick" maxlength="2000" placeholder="消息" /><button
-            class="primary"
+            v-if="label"
+            class="assist"
+            type="button"
+            :disabled="
+              thinking || ['none', 'error'].includes(suggestion?.intent)
+            "
+            :title="
+              label === '理解'
+                ? '将本条草稿交给 DeepSeek 判断意图'
+                : label === '送抱抱'
+                  ? '只送出拥抱动作'
+                  : label
+            "
+            @click="assist"
           >
-            发送
-          </button>
+            {{ label }}</button
+          ><button class="primary">发送</button>
         </form>
       </section>
       <section class="together" v-if="tab === '陪伴'">
@@ -1206,30 +2186,30 @@ onMounted(async () => {
             <div>
               <Cat
                 :carry="carrying"
-                :state="petState"
+                :state="state"
                 v-if="!away"
-                :pink="d.name === '小周'"
+                :coat="resident.coat"
+                :wear="resident.wear"
               />
               <h3 v-else>串门中</h3>
-              {{ d.name }} · {{ state }}
+              {{ d.pet.name }} · {{ state }}
             </div>
-            <div v-if="online && (guest || parcel)">
+            <div v-if="d.partner">
               <Cat
-                :state="other.state"
-                :key="String(guest || parcel)"
+                :state="petState"
                 :guest="guest || parcel"
                 :carry="parcel"
-                :pink="d.name !== '小周'"
-                @click="act('摸摸头')"
-              />{{ peer }} ·
-              {{ parcel ? "递东西" : guest ? "来访中" : other.state }}
+                :coat="d.partner.coat"
+                :wear="d.partner.wear"
+                @click="touchPeer"
+              />
+              {{ d.partner.name }} · {{ online ? petState : "离线" }}
             </div>
-            <div v-else-if="online">{{ peer }} · {{ other.state }}</div>
           </div>
         </div>
         <div class="row">
           <button class="primary" @click="show('聊天')">聊天</button
-          ><button @click="visit">{{ away ? "召回" : "串门" }}</button
+          ><button @click="visit(true)">{{ away ? "召回" : "去串门" }}</button
           ><button @click="act('送来一个拥抱')">抱抱</button
           ><button
             v-if="guest"
@@ -1285,7 +2265,7 @@ onMounted(async () => {
           <b>桌上</b>
           <button
             v-for="i in shown.filter((i) => !i.mine).slice(0, 3)"
-            @click="small('递送')"
+            @click="show('聊天')"
           >
             {{ i.body || i.file?.name }}
           </button>
@@ -1361,7 +2341,9 @@ onMounted(async () => {
                   ? "已送达"
                   : online
                     ? "传输中 · " + progress + " B 待发"
-                    : "等待连接"
+                    : i.stored
+                      ? "已暂存"
+                      : "等待连接"
             }}</small><button v-if="i.mine && !i.ok" @click="connect">
               重试</button
             ><button @click="i.star = !i.star">{{ i.star ? "★" : "☆" }}</button>
@@ -1538,6 +2520,7 @@ onMounted(async () => {
         </div>
         <article>
           <b>当天足迹</b>
+          <p v-if="diary(entries)">{{ diary(entries) }}</p>
           <p class="empty" v-if="!entries.length">暂无记录</p>
           <div v-for="l in entries" class="event">
             <time>{{ clock(l.at) }}</time>{{ l.msg }}
@@ -1572,7 +2555,10 @@ onMounted(async () => {
           >
         </article>
         <article>
-          <b>桌宠动作</b>
+          <b>桌宠动作</b
+          ><label
+            ><input type="checkbox" v-model="d.visits" />允许自主串门</label
+          >
           <div class="row">
             <button @click="touch">抚摸</button
             ><button @click="rest">{{ sleeping ? "唤醒" : "休眠" }}</button
@@ -1582,13 +2568,29 @@ onMounted(async () => {
           </div>
         </article>
         <article>
-          <b>互动提醒</b>
+          <b>猫咪陪伴</b>
+          <p>
+            <label
+              ><input type="checkbox" v-model="d.lively" />空闲时自主活动</label
+            >
+          </p>
+          <p v-if="hasKey">
+            <label
+              ><input type="checkbox" v-model="d.cloud" />DeepSeek
+              情境判断</label
+            >
+          </p>
+          <p v-if="cloud">
+            共享动作候选和话题分类。点击「理解」才上传当前草稿。
+          </p>
+          <p v-else>本地判断</p>
+          <button v-if="d.skips" @click="resetRhythm">恢复互动频率</button>
           <p>
             <label
               ><input
                 type="checkbox"
                 v-model="d.allow"
-              />允许空闲匹配与随机问候</label
+              />允许空闲匹配与双猫互动</label
             >
           </p>
           每天提醒休息 <input type="time" v-model="d.daily" /><button

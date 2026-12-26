@@ -14,11 +14,328 @@ module.exports = async (a, b, app) => {
   try {
     await wait(a, "c?.online.value&&c.other.value.name");
     await wait(b, "c?.online.value");
+    await wait(a, "c.d.notes.some(n=>n.id==='legacy')&&!!c.d.pet.id");
     await wait(
       a,
       "document.querySelectorAll('svg').length===1&&!document.body.innerText.trim()",
     );
+    if (process.argv.includes("--agent")) {
+      const shot = async (name) => {
+        await new Promise((r) => setTimeout(r, 700));
+        require("fs").writeFileSync(
+          require("path").join(require("os").tmpdir(), name + ".png"),
+          (await a.webContents.capturePage()).toPNG(),
+        );
+      };
+      a.showInactive();
+      for (const w of [a, b]) await run(w, "c.mode.value='浏览'");
+      await wait(a, "c.paired.value&&c.playable.value");
+      await wait(b, "c.paired.value&&c.playable.value");
+      const leader = (await run(a, "return c.d.pet.id<c.d.partner.id")) ? a : b;
+      await run(leader, "return c.agentTick('yarn')");
+      for (const w of [a, b]) await wait(w, "c.motion.value==='yarn'");
+      await shot("agent-yarn");
+      await run(a, "c.d.quiet=true");
+      await wait(a, "!c.motion.value");
+      await wait(b, "!c.paired.value&&!c.motion.value");
+      await run(a, "return c.agentTick('pounce')");
+      assert.equal(await run(a, "return c.motion.value"), "");
+      await run(a, "c.d.quiet=false;c.mode.value='游戏'");
+      await wait(a, "!c.playable.value");
+      await run(
+        a,
+        "c.mode.value='浏览';c.d.notes.push({id:'test',title:'一起看电影',kind:'共同'})",
+      );
+      await wait(a, "c.playable.value");
+      await run(a, "return c.agentTick('ticket')");
+      await wait(
+        a,
+        "c.motion.value==='ticket'&&!document.querySelector('.quick')",
+      );
+      await shot("agent-ticket");
+      await run(
+        a,
+        "const el=document.querySelector('.pet');el.dispatchEvent(new PointerEvent('pointerdown',{pointerId:1}));el.dispatchEvent(new PointerEvent('pointerup',{pointerId:1,bubbles:true}))",
+      );
+      await wait(a, "c.quick.value.includes('电影')&&!c.d.items.length");
+      await run(a, "c.quick.value='明晚八点一起看电影'");
+      await wait(a, "c.label.value==='约定'");
+      await shot("agent-plan");
+      await run(a, "document.querySelector('.assist').click()");
+      await wait(
+        a,
+        "c.due.value.endsWith('T20:00')&&!c.d.items.length&&c.kind.value==='共同'",
+      );
+      await run(a, "c.openChat();c.quick.value='等你忙完再看'");
+      await wait(a, "c.label.value==='休息后送'");
+      await shot("agent-rest");
+      await run(a, "document.querySelector('.assist').click()");
+      await wait(a, "c.d.items.length===1&&c.d.items[0].when==='等 TA 休息'");
+      console.log("Agent dual desktop passed");
+      app.exit(0);
+      return;
+    }
+    if (process.argv.includes("--poses")) {
+      const snap = async (label, ms) => {
+        await new Promise((r) => setTimeout(r, ms));
+        require("fs").writeFileSync(
+          require("path").join(
+            require("os").tmpdir(),
+            "walk-" + label + ".png",
+          ),
+          (await a.webContents.capturePage()).toPNG(),
+        );
+      };
+      a.showInactive();
+      await run(a, "c.mode.value='浏览'");
+      await snap("pose", 500);
+      await run(a, "c.animate('spin',1580)");
+      await snap("side", 340);
+      await snap("rear", 350);
+      await run(a, "c.animate('lie',3800)");
+      await snap("lie", 1100);
+      await run(a, "c.animate('petting',1800)");
+      await snap("pat", 680);
+      await run(a, "document.querySelector('.bubble').click()");
+      await snap("menu", 520);
+      assert(await run(a, "return !document.querySelector('canvas')"));
+      app.exit(0);
+      return;
+    }
+    if (process.argv.includes("--walk")) {
+      const pause = (n) => new Promise((r) => setTimeout(r, n));
+      const shot = async (w, k) =>
+        require("fs").writeFileSync(
+          require("path").join(require("os").tmpdir(), "walk-" + k + ".png"),
+          (await w.webContents.capturePage()).toPNG(),
+        );
+      const click = async (w, s, i = 0, delay = 460) => {
+        const pos = await run(
+          w,
+          `let el=document.querySelectorAll('${s}')[${i}];if(!el)throw Error('${s} '+document.body.innerText);let r=el.getBoundingClientRect();let x=Math.round(r.x+r.width/2),y=Math.round(r.y+r.height/2);if(!el.contains(document.elementFromPoint(x,y)))throw Error('blocked ${s} '+document.elementFromPoint(x,y)?.outerHTML.slice(0,80));return {x,y}`,
+        );
+        for (const type of ["mouseMove", "mouseDown", "mouseUp"])
+          w.webContents.sendInputEvent({
+            type,
+            ...pos,
+            button: "left",
+            clickCount: 1,
+          });
+        await pause(delay);
+      };
+      const type = async (w, s, t) => {
+        await click(w, s, 0, 70);
+        await w.webContents.insertText(t);
+        await pause(120);
+      };
+      const menu = async (w, i) => {
+        await click(w, ".bubble");
+        await click(w, ".orbit>button", i);
+      };
+      for (const w of [a, b])
+        await run(w, "c.mode.value='浏览';c.d.allow=false");
+      a.showInactive();
+      b.showInactive();
+      await pause(650);
+      const hoverPet = async (w) => {
+        const p = { x: 62, y: 65, button: "left", clickCount: 1 };
+        w.webContents.sendInputEvent({ type: "mouseMove", ...p });
+        await pause(580);
+        assert.equal(w.getBounds().width, 132);
+        w.webContents.sendInputEvent({ type: "mouseDown", ...p });
+        await wait(w, "document.querySelector('.fastbar')");
+        w.webContents.sendInputEvent({ type: "mouseUp", ...p });
+        await pause(320);
+      };
+      await hoverPet(a);
+      await shot(a, "fastbar");
+      await click(a, ".fastbar button", 1);
+      await wait(
+        b,
+        "document.querySelector('.hugging')&&!document.querySelector('.nudge')",
+      );
+      await pause(1450);
+      assert.equal(b.getBounds().width, 212);
+      await shot(b, "reply");
+      await click(b, ".gate");
+      await wait(a, "document.querySelector('.resident.hug')");
+      await menu(a, 2);
+      await shot(a, "actions");
+      await click(a, ".sheet>button", 1);
+      await shot(b, "hug");
+      await shot(a, "afterhug");
+      await click(a, ".bubble", 0, 20);
+      for (let i = 0; i < 6; i++) {
+        const value = await run(
+          a,
+          "const s=document.querySelector('.sheet');return s?getComputedStyle(s).opacity:'gone'",
+        );
+        console.log("fade", i, value, a.getBounds().width);
+        await shot(a, "exit" + i);
+        await pause(28);
+      }
+      await pause(420);
+      assert.equal(a.getBounds().width, 132);
+      await click(a, ".bubble");
+      await click(a, ".bubble", 0, 120);
+      await shot(a, "arc-fade");
+      await pause(390);
+      assert.equal(a.getBounds().width, 132);
+      await hoverPet(a);
+      await click(a, ".fastbar button", 0);
+      await wait(
+        a,
+        "document.activeElement === document.querySelector('.quick input')",
+      );
+      await a.webContents.insertText("下班一起吃饭吗？");
+      await pause(120);
+      await click(a, ".quick .primary");
+      await shot(a, "sent");
+      await wait(b, "document.querySelector('.letter')");
+      await pause(1450);
+      await shot(b, "received");
+      assert.equal(b.getBounds().width, 212);
+      await wait(
+        b,
+        "document.querySelector('.bubble.unread')&&!document.querySelector('.nudge')",
+      );
+      await click(b, ".gate");
+      await wait(b, "!document.querySelector('.bubble.unread')");
+      await wait(
+        b,
+        "document.querySelector('.thread')?.innerText.includes('下班一起吃饭吗')",
+      );
+      await click(b, ".bubble");
+      await click(a, ".lift");
+      await shot(a, "history");
+      await click(a, ".lift");
+      await click(a, ".bubble");
+      await hoverPet(a);
+      await click(a, ".fastbar button", 2);
+      await wait(
+        a,
+        "document.activeElement===document.querySelector('.sheet input')",
+      );
+      await a.webContents.insertText("明天去看展");
+      await wait(
+        a,
+        "document.querySelectorAll('.dates button')[1].classList.contains('active')",
+      );
+      await click(a, ".dates button", 2);
+      await wait(
+        a,
+        "document.querySelectorAll('.dates button')[2].classList.contains('active')",
+      );
+      await click(a, ".dates button", 1);
+      await shot(a, "dates");
+      await click(a, ".sheet .primary");
+      await shot(a, "saved");
+      await wait(
+        a,
+        "document.querySelector('.resident.calendar')&&!document.querySelector('.nudge')",
+      );
+      await wait(
+        b,
+        "c.d.notes.some(n=>n.title==='明天去看展'&&n.date===new Date(Date.now()+86400000-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10))",
+      );
+      await menu(a, 4);
+      await shot(a, "home");
+      await click(a, ".tools button");
+      await wait(b, "c.d.items.some(i=>i.kind==='water')");
+      await click(a, ".tools button", 1);
+      await type(a, "textarea", "咖啡在桌上");
+      await click(a, ".shade .primary");
+      await click(a, ".tools button", 2);
+      await click(a, ".shade article>button");
+      await shot(a, "gift");
+      await shot(b, "peek");
+      await pause(415);
+      await shot(b, "reach");
+      await pause(340);
+      await shot(b, "flight");
+      await pause(650);
+      await shot(b, "gift-received");
+      await wait(
+        b,
+        "document.querySelector('.resident.gift')&&!document.querySelector('.nudge')",
+      );
+      await click(a, ".dock button", 2);
+      await shot(a, "calendar");
+      await click(a, ".close", 0, 75);
+      await shot(a, "closing");
+      console.log("closing home", a.getBounds());
+      await pause(500);
+      await menu(b, 4);
+      await shot(b, "other");
+      await click(b, ".shelf");
+      await shot(b, "collection");
+      await click(b, ".shade .row button");
+      await click(b, ".close");
+      await menu(a, 1);
+      await type(a, ".sheet input[placeholder]", "https://example.com");
+      await shot(a, "later");
+      await click(a, ".sheet .later");
+      await wait(
+        b,
+        "c.shown.value.some(i=>i.when==='等 TA 休息'&&i.body==='https://example.com')",
+      );
+      await shot(a, "sendlink");
+      await shot(b, "link");
+      await pause(3500);
+      await shot(a, "return");
+      await pause(4800);
+      assert.equal(b.getBounds().width, 132);
+      await shot(b, "restored");
+      const anchor = async (w) => {
+        const r = w.getBounds();
+        return run(
+          w,
+          "let b=document.querySelector('.resident').getBoundingClientRect();return [b.width,b.height,b.x+" +
+            r.x +
+            ",b.y+" +
+            r.y +
+            "]",
+        );
+      };
+      const still = await anchor(b);
+      await run(a, "c.visit()");
+      await wait(
+        b,
+        "document.querySelector('.guest')?.dataset.owner===c.d.partner.id",
+      );
+      await pause(685);
+      await shot(a, "dive");
+      await pause(765);
+      await shot(b, "emerge");
+      await pause(1160);
+      assert.deepEqual(await anchor(b), still);
+      await shot(b, "visit");
+      await run(a, "c.returnNow()");
+      await wait(b, "!c.guest.value&&!document.querySelector('.guest')");
+      await wait(a, "!c.away.value&&document.querySelector('.resident')");
+      await pause(1800);
+      assert.equal(a.getBounds().width, 132);
+      assert.equal(b.getBounds().width, 132);
+      await run(b, "c.d.quiet=true");
+      await run(a, "c.queue({body:'静默',when:'立即送'})");
+      await wait(
+        b,
+        "c.shown.value.some(i=>i.body==='静默')&&document.querySelector('.bubble.unread')",
+      );
+      assert(
+        await run(b, "return !document.querySelector('.nudge,.gate,.letter')"),
+      );
+      console.log("PASS own pet, visit and return, silent delivery");
+      console.log("PASS pointer walkthrough");
+      app.exit(0);
+      return;
+    }
     assert.equal(a.getBounds().width, 132);
+    await wait(a, "c.d.partner&&c.resident.value.id===c.d.pet.id");
+    assert.equal(
+      await run(a, "return c.d.partner.id"),
+      await run(b, "return c.d.pet.id"),
+    );
     await run(a, "c.show('陪伴')");
     await run(a, "c.mode.value='专注'");
     await wait(b, "c.other.value.state==='专注'");
@@ -69,7 +386,7 @@ module.exports = async (a, b, app) => {
       (await a.webContents.capturePage()).toPNG(),
     );
     await run(a, "document.querySelector('.bubble').click()");
-    await wait(a, "document.querySelectorAll('.orbit>button').length===7");
+    await wait(a, "document.querySelectorAll('.orbit>button').length===5");
     await run(a, "document.querySelector('.orbit>button').click()");
     await wait(a, "document.querySelector('.quick input')");
     await run(
@@ -105,13 +422,39 @@ module.exports = async (a, b, app) => {
     await wait(a, "document.querySelector('.thread')");
     await snap("expanded");
     await run(a, "document.querySelector('.quick .row button').click()");
-    await wait(a, "document.querySelectorAll('.tiles button').length===6");
+    await wait(a, "document.querySelector('.cottage')");
+    await run(
+      a,
+      "c.memory('water','小林给花浇了水');c.memory('note','小林 留言：窗台上有新芽了')",
+    );
+    await wait(b, "c.d.items.some(i=>i.kind==='water')");
+    await run(b, "c.memory('gift','小周 留下了 ☕ 咖啡')");
+    await wait(a, "c.d.items.some(i=>i.kind==='gift')");
     await snap("home");
-    for (let i = 0; i < 6; i++) {
-      await run(
-        a,
-        "document.querySelectorAll('.tiles button')[" + i + "].click()",
-      );
+    await run(a, "document.querySelector('.mineCat').click()");
+    await snap("outfit");
+    await run(
+      a,
+      "document.querySelectorAll('.swatch')[3].click();document.querySelector('.shade .primary').click()",
+    );
+    await wait(
+      b,
+      "c.d.partner.coat==='#a2c9b7'&&c.resident.value.id===c.d.pet.id",
+    );
+    await run(a, "c.touch()");
+    await run(a, "c.touchPeer()");
+    await run(b, "c.touchPeer()");
+    for (const w of [a, b])
+      await wait(w, "c.d.items.filter(i=>i.kind==='match').length===1");
+    for (const [i, key] of [
+      "聊天",
+      "递送",
+      "陪伴",
+      "备忘",
+      "回顾",
+      "配对",
+    ].entries()) {
+      await run(a, "c.show('" + key + "')");
       await wait(
         a,
         "document.querySelector('.back')&&document.querySelector('section')",
@@ -123,7 +466,7 @@ module.exports = async (a, b, app) => {
     await wait(a, "document.querySelector('.resident')");
     await run(a, "document.querySelector('.bubble').click()");
     await snap("arc");
-    for (let j = 1; j < 6; j++) {
+    for (let j = 1; j < 4; j++) {
       await run(
         a,
         "document.querySelectorAll('.orbit>button')[" + j + "].click()",
@@ -134,10 +477,11 @@ module.exports = async (a, b, app) => {
       );
       await snap("sheet" + j);
       await run(a, "document.querySelector('.bubble').click()");
+      await wait(a, "!document.querySelector('.sheet')");
       await run(a, "document.querySelector('.bubble').click()");
     }
     await run(a, "document.querySelector('[data-go=主页]').click()");
-    await wait(a, "document.querySelector('.tiles')");
+    await wait(a, "document.querySelector('.cottage')");
     a.close();
     await wait(a, "document.querySelector('.resident')");
     await run(a, "return window.desk('hide')");
@@ -171,6 +515,26 @@ module.exports = async (a, b, app) => {
       b,
       "c.d.notes.some(n=>n.title==='一起看电影'&&n.date==='2027-02-01')",
     );
+    for (const w of [a, b])
+      await run(w, "c.mode.value='办公';c.d.share=true;c.d.visits=true");
+    for (const w of [a, b])
+      await wait(w, "c.other.value.state==='办公'&&c.other.value.visits");
+    for (const w of [a, b]) await run(w, "c.forceTimers()");
+    for (const w of [a, b])
+      await wait(
+        w,
+        "c.d.items.filter(i=>i.kind==='sun').length===1&&!c.guest.value&&!c.away.value",
+      );
+    for (const w of [a, b]) await run(w, "c.mode.value='浏览'");
+    for (const w of [a, b]) await wait(w, "c.other.value.available");
+    for (const w of [a, b]) await run(w, "c.forceTimers()");
+    for (const w of [a, b]) await wait(w, "c.guest.value||c.away.value");
+    await run(b, "c.disconnect()");
+    await wait(
+      a,
+      "!c.online.value&&c.resident.value.id===c.d.pet.id&&!c.guest.value&&!c.away.value",
+    );
+    console.log("PASS legacy note, shared focus, visit, offline identity");
     console.log(
       "PASS home, compact chat, expand, close, tray, electron clients",
     );
