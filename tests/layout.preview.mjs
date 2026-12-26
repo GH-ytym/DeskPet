@@ -84,7 +84,8 @@ function bridge() {
           })),
         },
         profile: 'join-0123456789abcdef',
-        endpoint: 'wss://example.invalid/world',
+        endpoint:
+          window.innerWidth === 400 ? 'wss://example.invalid/world' : 'ws://192.168.0.1:4186/world',
         ai: true,
       }
     },
@@ -268,7 +269,25 @@ async function preview(browser, width, height, hour, tone) {
     await sample('home-' + tone, '[data-do="pair"]')
     if (tone === 'day') {
       await button('pair').click()
+      if ((await page.textContent('#body')).includes('join-0123456789abcdef'))
+        throw Error('internal profile shown')
+      const primary = await page.locator('#body .primary').getAttribute('data-do')
+      if (primary !== (width === 400 ? 'invite' : 'join')) throw Error('wrong pairing role')
       await sample('join', '[data-do="join"]')
+      if (width === 560) {
+        await page.fill('#join', '１２３４-５６７８')
+        await page.evaluate(() => {
+          const button = document.querySelector('[data-do="join"]')
+          button.click()
+          button.click()
+        })
+        await page.locator('#join:enabled').waitFor()
+        if ((await page.inputValue('#join')) !== '12345678') throw Error('lost code')
+        if (
+          await page.evaluate(() => window.layout.actions.filter((k) => k === 'join').length !== 1)
+        )
+          throw Error('duplicate pairing submission')
+      }
       await button('invite').click()
       await button('copy').waitFor()
       await sample('code', '[data-do="copy"]')

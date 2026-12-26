@@ -717,23 +717,43 @@ nav button.selected::after {
   margin: 4px 0;
   text-align: center;
 }
-.link-banner,
-.connect-start,
+.link-route {
+  margin-bottom: 2px;
+  color: var(--green);
+}
+#presence-hint {
+  display: block;
+  margin-left: 24px;
+}
+.link-actions {
+  flex-wrap: wrap;
+}
+.pair-choice,
 .ticket {
   border-radius: 12px;
   background: var(--tint);
   padding: 14px 16px;
 }
-.link-banner strong {
-  font-size: 16px;
+.pair-choice {
+  margin-bottom: 12px;
 }
-.link-banner small,
+#body .pair-choice label {
+  margin: 0 0 8px;
+  font-weight: 600;
+  color: var(--green);
+}
+.connect-start {
+  font-size: 13px;
+}
+.pair-choice .connect-start {
+  font-weight: 600;
+  color: var(--green);
+}
 .connect-start small {
   display: block;
   margin-top: 4px;
 }
 .line-footer,
-.join-line,
 .name-line {
   margin-top: 10px;
 }
@@ -749,6 +769,20 @@ nav button.selected::after {
 }
 #body .name-line input {
   padding: 7px 10px;
+}
+.name-line input[readonly] {
+  color: var(--faded);
+  background: none;
+  border-color: transparent;
+}
+.connect-start button,
+.join-line button {
+  min-width: 96px;
+  min-height: 36px;
+  font-size: 14px;
+}
+.line-footer [data-do='quit'] {
+  flex: none;
 }
 .ticket {
   text-align: center;
@@ -867,7 +901,7 @@ nav button.selected::after {
   .memo .grow {
     flex-basis: 100%;
   }
-  .connect-start,
+  .pair-choice,
   .ticket {
     padding: 12px;
   }
@@ -918,8 +952,13 @@ nav button.selected::after {
   .quick-times {
     gap: 4px;
   }
-  .connect-start {
-    flex-wrap: wrap;
+  .pair-choice {
+    padding: 10px;
+  }
+  .connect-start button,
+  .join-line button {
+    min-width: 80px;
+    padding-inline: 8px;
   }
   #network {
     padding: 4px 6px;

@@ -2,7 +2,7 @@
 
 这套界面的起点不是一个聊天框，而是「我忙着的时候，也能把大的那半留给你」。首页只呈现与当前状态相符的动作。插画是界面背景；屏幕下沿的立体线团才是可以摸、拖、追球的共享角色。
 
-## 窗边小窝 · 0.3.0-rc.1
+## 窗边小窝 · 0.3.0-rc.3
 
 对照 [main 的 a2be2dc](https://github.com/GH-ytym/DeskPet/tree/a2be2dc)，重点看了 Cottage.vue 的植物、按天回忆和 App.vue 的快捷约定，以及仓库内的小屋、换装和快捷栏截图。两棵 Git 历史独立，原版是双猫、主动串门、消息中转；这里是一只共享小貂，服务端裁决球和宠物的位置。没有直接复制素材、合并协议或引入聊天、文件中转及自动外发。
 
@@ -16,11 +16,11 @@
 
 ### 可编辑稿的本地生成
 
-运行 `npm run design:window`（已安装的 Edge），在 `release/DeskPet-Window/` 获得两张屏幕的合版 PNG、SVG 和桌面开发插件。图中为示例状态，不是实测记录。文字、按钮、图标、前景和单独的角色贴图分别生成；不使用整屏截图作为可编辑稿。
+运行 `npm run design:window`（已安装的 Edge），在 `release/DeskPet-Window/` 获得两组对照设计（window：初见和七日灯；pairing：A 窗邀请和 B 窗申请）的 PNG、SVG 和桌面开发插件。图中为示例状态，不是实测记录。文字、按钮、图标、前景和单独的角色贴图分别生成；不使用整屏截图作为可编辑稿。
 
 1. 在 Figma 桌面客户端打开有编辑权限的 Design 文件，进入 Plugins → Development → Import plugin from manifest，选择目录中的 `manifest.json`。开发插件仅用于本地，不发布。
-2. 运行「咫尺 · 窗边小窝」，会在空白区域新增两个 Frame，不覆盖已有画面。使用微软雅黑或 Noto Sans SC 等中文字体；插件不联网。如果客户端要求 Figma 签发的插件 ID，可用 New Plugin 新建一个 Design 空插件，保留它生成的 id，用本目录的 code.js 替换空插件入口。
-3. 不使用开发插件时，直接看 window.png 或拖入 window.svg。SVG 导入不保证文字可编辑，Figma 桌面运行效果需在客户端确认。
+2. 运行「咫尺 · 窗边小窝」，会在空白区域新增四个 Frame，不覆盖已有画面。使用微软雅黑或 Noto Sans SC 等中文字体；插件不联网。如果客户端要求 Figma 签发的插件 ID，可用 New Plugin 新建一个 Design 空插件，保留它生成的 id，用本目录的 code.js 替换空插件入口。
+3. 不使用开发插件时，直接看 window.png / pairing.png 或拖入相应的 SVG。SVG 导入不保证文字可编辑，Figma 桌面运行效果需在客户端确认。
 
 ## 操作与反馈
 

@@ -8,14 +8,15 @@ mkdirSync(out, { recursive: true })
 const save = (file, data) => writeFileSync(out + '/' + file, data)
 const { outputFiles } = await build({
   stdin: {
-    contents: "export * from './windowsill';export * from './meadow';export * from './art'",
+    contents:
+      "export * from './windowsill';export * from './meadow';export * from './art';export * from '../profile-guide'",
     resolveDir: 'apps/desktop/src/renderer',
   },
   bundle: true,
   format: 'esm',
   write: false,
 })
-const { meadow, windowFrame, icon } = await import(
+const { meadow, windowFrame, icon, profileGuide } = await import(
   'data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64')
 )
 const browser = await chromium.launch({ channel: 'msedge', headless: true })
@@ -80,6 +81,8 @@ try {
     tint = '#f0f5f1'
   function screen(phase) {
     const day = phase === 'day'
+    const pairing = phase === 'a' || phase === 'b'
+    const activeTab = pairing ? 3 : 0
     const layers = []
     const box = (name, x, y, w, h, r, color) => layers.push({ name, x, y, w, h, r, color })
     const label = (name, x, y, size, color = ink, bold = true) =>
@@ -99,15 +102,58 @@ try {
       )
     label('咫尺', 20, 10, 19)
     label('WITHIN REACH', 70, 17, 10, faded)
-    label(day ? '●  服务已连接' : '●  已连接 · 左岸', 374, 15, 12, green, false)
+    label(
+      day || pairing ? '●  待配对' : '●  已连接 · 左岸',
+      day || pairing ? 398 : 374,
+      15,
+      12,
+      green,
+      false,
+    )
     glyph('down', 475, 15, ink)
     box('分隔', 20, 80, 480, 1, 0, line)
-    box('选中', 63, 78, 34, 3, 1.5, green)
+    box('选中', 63 + 120 * activeTab, 78, 34, 3, 1.5, green)
     ;['小窝', '关怀', '生活手记', '连接'].forEach((t, i) => {
       const x = 53 + i * 120 - (i === 2 ? 13 : 0)
-      glyph(['home', 'heart', 'book', 'link'][i], x, 53, i ? faded : green)
-      label(t, x + 24, 52, 13, i ? faded : green, !i)
+      glyph(['home', 'heart', 'book', 'link'][i], x, 53, i === activeTab ? green : faded)
+      label(t, x + 24, 52, 13, i === activeTab ? green : faded, i === activeTab)
     })
+    if (pairing) {
+      const guide = profileGuide(phase, 'ws://127.0.0.1/world')
+      const guest = guide.joinFirst
+      const field = (name, x, y, w, value, muted = false) => {
+        box(name + '边框', x, y, w, 36, 9, '#dce1d5')
+        box(name, x + 1, y + 1, w - 2, 34, 8, '#ffffff')
+        label(value, x + 11, y + 9, 14, muted ? faded : ink, false)
+      }
+      function action(text, y, primary) {
+        const x = primary ? 388 : 404
+        box(text + '按钮', x, y, 96, 36, 9, primary ? green : tint)
+        label(text, x + 48 - text.length * 7, y + 9, 14, primary ? paper : green)
+      }
+      label('和伙伴配对', 20, 96, 16)
+      label(guide.label, 432, 100, 12, faded, false)
+      label('我的昵称', 20, 132, 13, faded, false)
+      field('昵称', 80, 121, 348, guide.defaultName)
+      label('保存昵称', 440, 132, 13, green)
+      box('首选操作', 20, 171, 480, guest ? 92 : 68, 12, tint)
+      label(guide.hint, 36, 185, 13, green)
+      if (guest) label('也可以邀请伙伴', 20, 277, 13, ink, false)
+      label('5 分钟有效，只发给信任的人。', guest ? 20 : 36, guest ? 299 : 207, 12, faded, false)
+      action('生成邀请码', guest ? 277 : 187, !guest)
+      field(
+        '邀请码',
+        guest ? 36 : 20,
+        guest ? 211 : 251,
+        guest ? 344 : 376,
+        guest ? '8 位邀请码' : '粘贴 8 位邀请码',
+        true,
+      )
+      action('申请加入', guest ? 211 : 251, guest)
+      label('先核对昵称和校验词，再确认配对。', 20, guest ? 333 : 309, 12, faded, false)
+      label('退出桌宠', 441, guest ? 333 : 309, 13, green)
+      return { name: guest ? '04 · B 窗申请' : '03 · A 窗邀请', pairing, layers }
+    }
     const days = day ? [0, 0, 0, 0, 0, 0, 0] : [1, 0, 1, 1, 1, 0, 1]
     img(phase, 20, 98, 480, 148)
     vector(
@@ -163,65 +209,73 @@ try {
     }
     return { name: day ? '01 · 初见' : '02 · 窗台开花', layers }
   }
-  const screens = ['day', 'night'].map(screen)
-  const svg =
-    '<svg xmlns="http://www.w3.org/2000/svg" width="1140" height="606" font-family="Microsoft YaHei UI, sans-serif"><rect width="1140" height="606" fill="#eff3ef"/><text x="36" y="60" font-size="26" font-weight="bold" fill="' +
-    ink +
-    '">咫尺　/　窗边小窝</text><text x="1104" y="58" text-anchor="end" font-size="14" fill="' +
-    faded +
-    '">初见　→　七天里的灯光</text><defs><clipPath id="window"><rect x="20" y="98" width="480" height="148" rx="13"/></clipPath></defs>' +
-    screens
-      .map(
-        ({ layers }, i) =>
-          '<g transform="translate(' +
-          (34 + i * 552) +
-          ' 94)"><rect width="520" height="450" rx="20" fill="' +
-          paper +
-          '"/>' +
-          layers
-            .map((l) => {
-              if (l.size)
-                return `<text x="${l.x}" y="${l.y + l.size}" font-weight="${l.bold ? 700 : 400}" font-size="${l.size}" fill="${l.color}">${l.name}</text>`
-              if (l.img || l.svg)
-                return (
-                  '<g' +
-                  (l.w === 480 ? ' clip-path="url(#window)"' : '') +
-                  '>' +
-                  (l.img
-                    ? `<image x="${l.x}" y="${l.y}" width="${l.w}" height="${l.h}" href="data:image/png;base64,${assets[l.img]}"/>`
-                    : l.svg
-                        .replace(/ (width|height)="18"/g, '')
-                        .replace(
-                          '<svg ',
-                          `<svg x="${l.x}" y="${l.y}" width="${l.w}" height="${l.h}" `,
-                        )) +
-                  '</g>'
-                )
-              return `<rect x="${l.x}" y="${l.y}" width="${l.w}" height="${l.h}" rx="${l.r}" fill="${l.color}"/>`
-            })
-            .join('') +
-          '</g>',
-      )
-      .join('') +
-    '</svg>'
-  save('window.svg', svg)
-  await page.setContent('<body style="margin:0">' + svg + '</body>')
-  await page.evaluate(async () => {
-    await document.fonts.ready
-    const ids = Array.from(document.querySelectorAll('[id]'), (n) => n.id)
-    if (new Set(ids).size !== ids.length) throw Error('Duplicate SVG id')
-    for (const text of document.querySelectorAll('text')) {
-      const bounds = text.getBoundingClientRect()
-      if (
-        !bounds.width ||
-        bounds.left < 0 ||
-        bounds.right > innerWidth ||
-        bounds.bottom > innerHeight
-      )
-        throw Error('Invalid text: ' + text.textContent)
-    }
-  })
-  await page.screenshot({ path: out + '/window.png' })
+  const screens = ['day', 'night', 'a', 'b'].map(screen)
+  async function board(filename, title, hint, panels) {
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="1140" height="606" font-family="Microsoft YaHei UI, sans-serif"><rect width="1140" height="606" fill="#eff3ef"/><text x="36" y="60" font-size="26" font-weight="bold" fill="' +
+      ink +
+      '">咫尺　/　' +
+      title +
+      '</text><text x="1104" y="58" text-anchor="end" font-size="14" fill="' +
+      faded +
+      '">' +
+      hint +
+      '</text><defs><clipPath id="window"><rect x="20" y="98" width="480" height="148" rx="13"/></clipPath></defs>' +
+      panels
+        .map(
+          ({ layers }, i) =>
+            '<g transform="translate(' +
+            (34 + i * 552) +
+            ' 94)"><rect width="520" height="450" rx="20" fill="' +
+            paper +
+            '"/>' +
+            layers
+              .map((l) => {
+                if (l.size)
+                  return `<text x="${l.x}" y="${l.y + l.size}" font-weight="${l.bold ? 700 : 400}" font-size="${l.size}" fill="${l.color}">${l.name}</text>`
+                if (l.img || l.svg)
+                  return (
+                    '<g' +
+                    (l.w === 480 ? ' clip-path="url(#window)"' : '') +
+                    '>' +
+                    (l.img
+                      ? `<image x="${l.x}" y="${l.y}" width="${l.w}" height="${l.h}" href="data:image/png;base64,${assets[l.img]}"/>`
+                      : l.svg
+                          .replace(/ (width|height)="18"/g, '')
+                          .replace(
+                            '<svg ',
+                            `<svg x="${l.x}" y="${l.y}" width="${l.w}" height="${l.h}" `,
+                          )) +
+                    '</g>'
+                  )
+                return `<rect x="${l.x}" y="${l.y}" width="${l.w}" height="${l.h}" rx="${l.r}" fill="${l.color}"/>`
+              })
+              .join('') +
+            '</g>',
+        )
+        .join('') +
+      '</svg>'
+    save(filename + '.svg', svg)
+    await page.setContent('<body style="margin:0">' + svg + '</body>')
+    await page.evaluate(async () => {
+      await document.fonts.ready
+      const ids = Array.from(document.querySelectorAll('[id]'), (n) => n.id)
+      if (new Set(ids).size !== ids.length) throw Error('Duplicate SVG id')
+      for (const text of document.querySelectorAll('text')) {
+        const bounds = text.getBoundingClientRect()
+        if (
+          !bounds.width ||
+          bounds.left < 0 ||
+          bounds.right > innerWidth ||
+          bounds.bottom > innerHeight
+        )
+          throw Error('Invalid text: ' + text.textContent)
+      }
+    })
+    await page.screenshot({ path: out + '/' + filename + '.png' })
+  }
+  await board('window', '窗边小窝', '初见　→　七天里的灯光', screens.slice(0, 2))
+  await board('pairing', '首次配对', 'A 窗邀请　→　B 窗申请', screens.slice(2))
   save(
     'manifest.json',
     JSON.stringify(

@@ -24,6 +24,7 @@ import { writeFile } from 'node:fs/promises'
 import { extract } from './model'
 import { needsStarter } from './startup'
 import { startWelcome } from './welcome'
+import { profileGuide } from '../profile-guide'
 const arg = (key: string) =>
   process.argv
     .find((s) => s.startsWith('--' + key + '='))
@@ -33,6 +34,7 @@ const arg = (key: string) =>
 const profile = (arg('profile') || 'home').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 36) || 'home'
 const endpoint = arg('server') || process.env.DESKPET_SERVER || 'ws://127.0.0.1:4186/world'
 const parsed = new URL(endpoint)
+const guide = profileGuide(profile, endpoint)
 if (
   !['ws:', 'wss:'].includes(parsed.protocol) ||
   parsed.username ||
@@ -124,7 +126,7 @@ async function load() {
   } else {
     token = randomBytes(32).toString('hex')
     local = {
-      name: profile === 'a' ? '小雨' : profile === 'b' ? '阿禾' : '小伙伴',
+      name: guide.defaultName,
       focus: false,
       share: false,
       memories: [],
@@ -285,10 +287,11 @@ async function start() {
     'data:image/png;base64,' + readFileSync(join(__dirname, 'tray.png')).toString('base64'),
   )
   tray = new Tray(icon)
-  tray.setToolTip('咫尺 · ' + profile)
+  const updateTrayTitle = () => tray.setToolTip('咫尺 · ' + guide.label + ' · ' + local.name)
+  updateTrayTitle()
   tray.setContextMenu(
     Menu.buildFromTemplate([
-      { label: '打开咫尺 · ' + profile, click: show },
+      { label: '打开咫尺 · ' + guide.label, click: show },
       {
         label: '用键盘打开咫尺',
         click: () => {
@@ -326,7 +329,10 @@ async function start() {
         local = prior
         throw Error('无法保存本机档案')
       }
-      if (prior.name !== value.name) socket?.terminate()
+      if (prior.name !== value.name) {
+        updateTrayTitle()
+        socket?.terminate()
+      }
       updateMood()
     })
     queue = job.catch(() => {})

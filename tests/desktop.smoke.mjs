@@ -122,15 +122,42 @@ try {
   const b = await launch('b')
   await click(a, 'pair')
   await click(b, 'pair')
+  for (const [page, action, label] of [
+    [a, 'invite', 'A 窗'],
+    [b, 'join', 'B 窗'],
+  ]) {
+    assert.equal(await page.textContent('#network'), '待配对')
+    assert.ok((await page.textContent('#body')).includes(label))
+    assert.equal(await page.locator('#body .primary').getAttribute('data-do'), action)
+  }
+  await a.screenshot({ path: '.data/trial-invite.png', omitBackground: true })
+  await b.screenshot({ path: '.data/trial-join.png', omitBackground: true })
   await click(a, 'invite')
   const code = await a.locator('.code').textContent()
   assert.match(code, /^\d{8}$/)
   await b.fill('#join', code.slice(0, 4) + ' - ' + code.slice(4))
+  // Saving a nickname requires a real reconnect. It must not send the pasted
+  // code, erase it, or allow the other seat to see an obsolete nickname.
+  for (const name of ['春禾', '阿禾']) {
+    await b.fill('#name', name)
+    if (name === '春禾') await b.press('#name', 'Enter')
+    else await click(b, 'name')
+    await b.waitForFunction(
+      (name) =>
+        document.querySelector('#name:enabled')?.value === name &&
+        document.querySelector('#network')?.textContent === '待配对',
+      name,
+    )
+    assert.equal(await b.inputValue('#join'), code)
+    assert.equal(await a.locator('.check-words').count(), 0)
+    assert.equal(await b.evaluate(async () => (await window.desk.init()).local.name), name)
+  }
   await click(b, 'tab:1')
   await click(b, 'tab:3')
   assert.equal(await b.inputValue('#join'), code)
   await b.press('#join', 'Enter')
   const words = await a.locator('.check-words').textContent()
+  assert.ok((await a.textContent('.ticket strong')).includes('阿禾'))
   assert.match(words, /^\p{Script=Han}{2} · \p{Script=Han}{2}$/u)
   assert.equal(await b.locator('.check-words').textContent(), words)
   await click(a, 'approve')
@@ -450,7 +477,7 @@ try {
   assert.ok(after.memories.every((x) => x.done && !x.partnerCare))
   assert.deepEqual(renderErrors, [])
   console.log(
-    'PASS: 2 Electron windows / pairing / mutual wish + local replay / throw + tap + stop / drag / focus / delivery / offline + reconnect / consent / unlink',
+    'PASS: 2 Electron windows / rename reconnect + draft / pairing / mutual wish + local replay / throw + tap + stop / drag / focus / delivery / offline + reconnect / consent / unlink',
   )
 } finally {
   for (const app of apps) await app.close().catch(() => app.process().kill())

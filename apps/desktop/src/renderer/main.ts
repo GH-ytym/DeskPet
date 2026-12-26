@@ -8,6 +8,7 @@ import { tapPass } from './stage-motion'
 import { side } from '../../../../packages/world/simulation'
 import { esc } from './panel-elements'
 import { tabDestination, updatePanel, resetPanel } from './panel-host'
+import { PairingForm } from './pairing-form'
 import { panelContent } from './panels'
 import type { Bridge } from '../preload/desktop-bridge'
 import type {
@@ -36,6 +37,7 @@ declare global {
   }
 }
 const clock = new WorldClock()
+const pairing = new PairingForm()
 const api = window.desk,
   el = (id: string) => document.getElementById(id)!
 const input = (id: string) => el(id) as HTMLInputElement
@@ -57,8 +59,6 @@ let code = '',
   notice = '',
   checkWords = '',
   failure = '',
-  joinDraft = '',
-  nameDraft: string | undefined,
   keyboard = false,
   diaryDay = '',
   selectedDay = '',
@@ -181,11 +181,7 @@ function log(text: string) {
   local.events = local.events.slice(0, 160)
 }
 function controls() {
-  el('network').textContent = connected
-    ? view
-      ? '已连接 · ' + escSide()
-      : '服务已连接'
-    : '正在重连'
+  el('network').textContent = connected ? (view ? '已连接 · ' + escSide() : '待配对') : '正在重连'
   el('network').className = connected ? '' : 'off'
   el('wish').hidden = !view?.wishEnabled
   input('share').disabled = Boolean(local.pending)
@@ -210,8 +206,10 @@ function controls() {
 function escSide() {
   return view?.side === 0 ? '左岸' : '右岸'
 }
-function clearPairing() {
-  code = request = notice = guest = checkWords = joinDraft = ''
+function clearPairing(disconnected = false) {
+  if (disconnected) pairing.disconnect()
+  else pairing.clear()
+  code = request = notice = guest = checkWords = ''
   expires = 0
 }
 let startButterflies: () => boolean = () => false
@@ -270,9 +268,7 @@ function render() {
           button.disabled = !verify.checked
         }
       }
-      if (document.getElementById('join')) input('join').value = joinDraft
-      if (document.getElementById('name') && nameDraft !== undefined && !input('name').readOnly)
-        input('name').value = nameDraft
+      pairing.bind()
       countdown()
       latencyLabel()
     }
@@ -459,28 +455,7 @@ async function action(key: string) {
       api.submit(command({ kind: 'home' }))
       return close()
     case 'name':
-      if (!input('name').value.trim()) return tip('请填写昵称')
-      if (input('name').value.trim() !== local.name) {
-        const previous = local.name
-        local.name = input('name')
-          .value.trim()
-          .replace(/[\p{Cc}\p{Bidi_Control}]/gu, '')
-          .trim()
-        if (!local.name) {
-          local.name = previous
-          return tip('请填写有效昵称')
-        }
-        clearPairing()
-        try {
-          await save()
-        } catch {
-          local.name = previous
-          return
-        }
-        nameDraft = undefined
-        tip('昵称已保存')
-      }
-      return
+      return pairing.saveName(local, save, tip)
     case 'copy':
       if (!code || clock.read() >= expires) return tip('邀请码已过期，请取消后重新生成')
       try {
@@ -489,18 +464,23 @@ async function action(key: string) {
         return tip('无法复制，请手动选择邀请码')
       }
       return tip('邀请码已复制')
-    case 'invite':
     case 'cancel':
-      if (op === 'invite' && input('name').value.trim() !== local.name)
-        return tip('请先保存修改后的昵称')
-      api.submit(command({ kind: op }))
+      api.submit(command({ kind: 'cancel' }))
       clearPairing()
       return render()
-    case 'join':
-      if (input('name').value.trim() !== local.name) return tip('请先保存修改后的昵称')
-      if (!/^\d{8}$/.test(joinDraft)) return tip('请输入 8 位数字邀请码')
-      api.submit(command({ kind: 'join', code: joinDraft }))
+    case 'invite':
+    case 'join': {
+      if (pairing.busy || !connected || view) return
+      if (input('name').value.trim() !== local.name) {
+        input('name').focus()
+        return tip('请先保存修改后的昵称')
+      }
+      if (op === 'join' && !/^\d{8}$/.test(pairing.joinCode)) return tip('请输入 8 位数字邀请码')
+      const action = command(op === 'invite' ? { kind: op } : { kind: op, code: pairing.joinCode })
+      pairing.submit(action.id)
+      api.submit(action)
       return
+    }
     case 'approve':
       if (guest === local.name && !input('verified')?.checked)
         return tip('昵称相同，请先与对方核对')
@@ -674,23 +654,29 @@ async function onMessage(msg: ServerMessage, receivedAt: number) {
     connected = false
     resetMoment()
     view = null
-    clearPairing()
+    clearPairing(true)
     replaying = false
     controls()
+    // A rename reconnects with a fresh hello. Keep the form steady on the
+    // first close; a failed retry still renders the real network error.
+    if (pairing.renaming && tab === 3) return
     if (tab === 3 || tab === 0 || (tab === 1 && local.room)) render()
     return
   }
   if (msg.type === 'sync') {
     const old = local.room || '',
       next = msg.view?.room || '',
-      first = !connected
-    if (first) clock.reset(msg.now, receivedAt)
+      first = !connected,
+      resumeCode = first && pairing.renaming && tab === 3 && !panel.hidden && document.hasFocus()
+    if (first) {
+      clock.reset(msg.now, receivedAt)
+      pairing.reconnected()
+    }
     connected = true
     failure = ''
     view = msg.view
     if (old !== next) {
       dismissCard()
-      nameDraft = undefined
       clearPairing()
       clearGift()
       resetMoment()
@@ -768,9 +754,12 @@ async function onMessage(msg: ServerMessage, receivedAt: number) {
       if (view?.moment) await noticeMoment(view)
     }
     if (first || tab === 0 || (tab === 3 && !!view)) render()
+    if (resumeCode && !view && document.activeElement === document.body)
+      document.querySelector<HTMLInputElement>('#join')?.focus()
     return
   }
   if (msg.type === 'reply') {
+    pairing.settle(msg.id)
     if (local.pending?.kind === 'send' && msg.id === local.pending.id) {
       if (!msg.error) {
         log('送出 · ' + (local.pending.template === 'luck' ? '星结好运' : '大的那半红薯'))
@@ -788,6 +777,7 @@ async function onMessage(msg: ServerMessage, receivedAt: number) {
     return
   }
   if (msg.type === 'code') {
+    pairing.clear()
     expires = msg.until
     code = msg.code
     notice = ''
@@ -801,7 +791,7 @@ async function onMessage(msg: ServerMessage, receivedAt: number) {
     if (msg.text.startsWith('等 ')) {
       notice = msg.text
       checkWords = msg.checkWords || ''
-      joinDraft = ''
+      pairing.clear()
     } else {
       clearPairing()
       tip(msg.text)
@@ -874,12 +864,7 @@ async function start() {
   }
   panel.oninput = (e) => {
     const field = e.target as HTMLInputElement
-    if (field.id === 'name') nameDraft = field.value
-    if (field.id === 'join') {
-      const value = field.value.normalize('NFKC').replace(/[\s-]/g, '')
-      if (value !== field.value) field.value = value
-      joinDraft = value
-    }
+    if (tab === 3) pairing.edit(field)
     if (tab === 1) {
       formChanged(field.id)
       captureDraft()
@@ -894,9 +879,10 @@ async function start() {
   window.addEventListener('keydown', (e) => {
     if (panel.hidden || e.isComposing || document.querySelector('dialog[open]')) return
     if (e.key === 'Escape') return close()
-    if (e.key === 'Enter' && (e.target as HTMLElement).id === 'join') {
+    const field = (e.target as HTMLElement).id
+    if (e.key === 'Enter' && (field === 'name' || field === 'join')) {
       e.preventDefault()
-      void action('join')
+      if (!e.repeat) void action(field)
       return
     }
     if (e.key === 'Tab') keyboard = true

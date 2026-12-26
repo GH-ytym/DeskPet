@@ -2,9 +2,9 @@
 
 两台电脑共同养一只叫「线团」的小貂。把球甩到另一块屏幕上，或轻点一次，把一根红薯的大半送过去。对方专注时，先把热气留在食盒里。
 
-Windows x64 · 0.3.0-rc.2 · Electron + TypeScript + Blender + Three.js + WebSocket + SQLite。双人试用候选版，暂未完成两台独立电脑验收。
+Windows x64 · 0.3.0-rc.3 · Electron + TypeScript + Blender + Three.js + WebSocket + SQLite。双人试用候选版，暂未完成两台独立电脑验收。
 
-[看一分钟完整演示](docs/demo/deskpet-tour.mp4) · [看 30 秒双窗互动](docs/demo/deskpet-30s.mp4) · [本版交付与验证](docs/rc-2.md)
+[看一分钟完整演示](docs/demo/deskpet-tour.mp4) · [看 30 秒双窗互动](docs/demo/deskpet-30s.mp4) · [本版交付与验证](docs/rc-3.md)
 
 [![窗边小窝 · 初见与七日灯设计稿](docs/screenshots/window-design.png)](docs/demo/deskpet-tour.mp4)
 
@@ -15,7 +15,11 @@ Windows x64 · 0.3.0-rc.2 · Electron + TypeScript + Blender + Three.js + WebSoc
 <img src="docs/screenshots/starter.png" alt="Windows 图形启动器" width="320">
 
 - **本机双开**：一个人用两个窗口试一遍。也可直接双击 Trial.cmd。
-- **两台电脑**：可信私网中 A 选「创建主机」，选定可信网卡后复制地址。B 选「加入」，粘贴 A 发来的地址。若使用自建 WSS，两人都选「加入」。两端核对一次性配对码和校验词后再确认。
+- **两台电脑**：可信私网中 A 选「创建主机」，选定可信网卡后复制地址。B 选「加入」，粘贴 A 发来的地址。若使用自建 WSS，两人都选「加入」。主机地址用于接入服务，8 位邀请码用于配对。双方核对昵称和校验词后再确认。
+
+首次看到「待配对」时，两边打开「连接」。本机双开由 A 窗生成邀请码，B 窗粘贴后申请。修改昵称时按回车保存，已粘贴的码会保留，不会自动提交。
+
+<img width="340" alt="A 窗邀请" src="docs/screenshots/trial-invite.png"> <img width="340" alt="B 窗申请" src="docs/screenshots/trial-join.png">
 
 [Windows 指南](docs/windows-guide.md) · [双机验收表](docs/device-acceptance.md) · [加密中继部署](deploy/README.md)
 

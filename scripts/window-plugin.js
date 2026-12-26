@@ -35,8 +35,8 @@ async function makeWindows() {
     const root = figma.createFrame()
     root.name = screen.name
     root.resize(520, 450)
-    root.x = left + frames.length * 552
-    root.y = figma.viewport.center.y - 225
+    root.x = left + (frames.length % 2) * 552
+    root.y = figma.viewport.center.y - 470 + Math.floor(frames.length / 2) * 490
     root.cornerRadius = 20
     root.fills = paints(data.paper)
     frames.push(root)
@@ -91,11 +91,15 @@ async function makeWindows() {
           ? '品牌与连接状态'
           : l.y < 98
             ? '分页导航'
-            : l.y < 296
-              ? '专注与扑蝶'
-              : l.y < 380
-                ? '互动入口'
-                : '底部操作'
+            : screen.pairing
+              ? l.y < 168
+                ? '档案与昵称'
+                : '邀请与申请'
+              : l.y < 296
+                ? '专注与扑蝶'
+                : l.y < 380
+                  ? '互动入口'
+                  : '底部操作'
       if (!sections.has(section)) sections.set(section, [])
       sections.get(section).push(node)
     }
@@ -108,5 +112,5 @@ async function makeWindows() {
   figma.viewport.scrollAndZoomIntoView(frames)
 }
 makeWindows()
-  .then(() => figma.closePlugin('已生成两张可编辑的小窝设计稿'))
+  .then(() => figma.closePlugin('已生成小窝和配对共四张可编辑设计稿'))
   .catch((e) => figma.closePlugin(String(e)))

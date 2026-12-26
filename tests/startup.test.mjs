@@ -2,18 +2,42 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { build } from 'esbuild'
-import { clientEnvironment, localPlan } from '../scripts/launch-options.mjs'
+import { clientEnvironment, joinTarget, localPlan } from '../scripts/launch-options.mjs'
 
 const { outputFiles } = await build({
-  entryPoints: ['apps/desktop/src/main/startup.ts'],
+  stdin: {
+    contents: "export * from './main/startup'; export * from './profile-guide'",
+    resolveDir: 'apps/desktop/src',
+  },
   bundle: true,
   write: false,
   format: 'esm',
   platform: 'node',
 })
-const { needsStarter, chooseStarter } = await import(
+const { needsStarter, chooseStarter, profileGuide } = await import(
   'data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64')
 )
+
+test('profile hints prioritize complementary actions, not an assumed position or a profile digest', () => {
+  const lan = joinTarget('192.168.1.10:4186')
+  const host = profileGuide('lan-host', lan.address)
+  const guest = profileGuide(lan.profile, lan.address)
+  assert.notEqual(host.defaultName, guest.defaultName)
+  assert.equal(host.joinFirst, false)
+  assert.equal(guest.joinFirst, true)
+  const remote = joinTarget('wss://example.invalid/world')
+  const relay = profileGuide(remote.profile, remote.address)
+  assert.equal(relay.label, '加密中继')
+  assert.doesNotMatch(relay.hint, /主机/)
+  const trial = localPlan('--pair', {})
+  for (const [i, args] of trial.args.entries()) {
+    const guide = profileGuide(args[0].slice('--profile='.length), trial.address)
+    assert.equal(guide.joinFirst, i === 1)
+    assert.equal(guide.defaultName, i === 0 ? '小雨' : '阿禾')
+  }
+  for (const item of [host, guest, relay])
+    assert.doesNotMatch(JSON.stringify(item), /join-|192\.168|example\.invalid|左岸|右岸/)
+})
 
 test('only unconfigured packaged Windows launches offer a starter; clients never recurse', () => {
   assert.equal(needsStarter(true, 'win32', [], {}), true)
