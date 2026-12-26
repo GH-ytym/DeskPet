@@ -113,6 +113,30 @@ async function checkPointerCapture(page, probe) {
   await page.evaluate(() => {
     const pet = document.querySelector('#pet')
     window.lastPointer = {}
+    window.dragEvents = []
+    for (const type of [
+      'pointerdown',
+      'pointerup',
+      'pointermove',
+      'gotpointercapture',
+      'lostpointercapture',
+      'pointercancel',
+      'blur',
+    ])
+      window.addEventListener(type, (e) => {
+        if (type === 'pointerdown') window.dragEvents = []
+        if (window.dragEvents.length < 32)
+          window.dragEvents.push([
+            e.type,
+            e.target.id,
+            e.timeStamp,
+            e.buttons,
+            e.pointerId,
+            Math.round(e.clientX),
+            Math.round(e.clientY),
+            pet.hasPointerCapture(window.lastPointer.id),
+          ])
+      })
     pet.addEventListener('pointerdown', (e) => {
       window.lastPointer = { id: e.pointerId }
     })
@@ -128,10 +152,23 @@ async function checkPointerCapture(page, probe) {
     const pet = await page.locator('#pet').boundingBox()
     const x = pet.x + pet.width / 2,
       y = pet.y + pet.height / 2
+    // CDP does not move the real cursor. Simulate entering a live region
+    // before pressing; after pickup, move the native probe onto blank space.
+    await probe.evaluate(
+      async (p, point) => {
+        p.pointAt(point)
+        await p.wait({ polled: true, ignore: false, locked: false })
+      },
+      { x, y },
+    )
     await page.mouse.move(x, y)
     await page.mouse.down()
     await page.mouse.move(x + 8, y - 8)
-    await probe.evaluate((p) => p.wait({ locked: true, ignore: false }))
+    await probe.evaluate(async (p) => {
+      await p.wait({ locked: true, ignore: false })
+      p.pointAt({ x: 4, y: 4 })
+      await p.wait({ polled: true, locked: true, ignore: false })
+    })
     assert.equal(
       await page.evaluate(() =>
         document.querySelector('#pet').hasPointerCapture(window.lastPointer.id),
@@ -203,7 +240,12 @@ async function run(scale) {
     const probe = await app.evaluateHandle(instrument)
     await page.locator('#network:not(.off):not(:empty)').waitFor({ state: 'attached' })
     await checkWindow(page, probe, scale)
-    await checkPointerCapture(page, probe)
+    try {
+      await checkPointerCapture(page, probe)
+    } catch (e) {
+      console.log('Last drag events', await page.evaluate(() => window.dragEvents))
+      throw e
+    }
 
     // Feed a synthetic incoming gift through the real socket, not an injected DOM event.
     const now = Date.now()

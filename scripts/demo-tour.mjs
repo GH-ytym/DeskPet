@@ -1,7 +1,14 @@
 // Isolated demo profiles only. Never capture the OS desktop or a pairing code.
 import { setTimeout as wait } from 'node:timers/promises'
 import { join, resolve } from 'node:path'
-import { readFileSync, readdirSync, linkSync, mkdtempSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  readFileSync,
+  readdirSync,
+  linkSync,
+  mkdtempSync,
+  writeFileSync,
+} from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 import { Resvg } from '@resvg/resvg-js'
@@ -127,6 +134,8 @@ export function renderTour(dir) {
     ['care', '明晚，一起去散步。', '写下约定，核对时间。确认后才提醒自己。'],
     ['postcard', '把这一周寄给你。', '七日明信片只带收发统计，私人的话留在本机。'],
   ]
+  const starter = existsSync(join(dir, 'starter.png'))
+  if (starter) slides.push(['starter', '打开咫尺。', '选「本机双开」，一个人也能体验两个桌角。'])
   for (const [name, title, note] of slides)
     writeFileSync(file(name), backdrop(title, note, join(dir, name + '.png')))
   const cues = [
@@ -146,7 +155,18 @@ export function renderTour(dir) {
     linkSync(file('text' + cues.findLastIndex(([at]) => at <= t)), file('t' + num))
   }
   const output = resolve('release/DeskPet-tour.mp4')
-  const still = (name) => ['-loop', '1', '-framerate', '30', '-t', '3.8', '-i', file(name)]
+  const still = (name) => [
+    '-loop',
+    '1',
+    '-framerate',
+    '30',
+    '-t',
+    starter ? '3' : '3.8',
+    '-i',
+    file(name),
+  ]
+  const tracks = ['0:v', 'scene', '3:v', '4:v', '5:v']
+  if (starter) tracks.push('6:v')
   const result = spawnSync(
     process.env.FFMPEG || 'ffmpeg',
     [
@@ -166,12 +186,17 @@ export function renderTour(dir) {
       resolve('release/DeskPet-demo.mp4'),
       ...still('care'),
       ...still('postcard'),
+      ...(starter ? still('starter') : []),
       '-filter_complex',
       '[2:v]format=rgba,scale=756:446:flags=lanczos[pet];[1:v][pet]overlay=262:242:format=rgb[scene];' +
-        ['0:v', 'scene', '3:v', '4:v', '5:v']
+        tracks
           .map((name, i) => '[' + name + ']format=yuv420p,setsar=1,setpts=PTS-STARTPTS[s' + i + ']')
           .join(';') +
-        ';[s0][s1][s2][s3][s4]concat=n=5:v=1:a=0[out]',
+        ';' +
+        tracks.map((_, i) => '[s' + i + ']').join('') +
+        'concat=n=' +
+        tracks.length +
+        ':v=1:a=0[out]',
       '-map',
       '[out]',
       '-an',

@@ -59,6 +59,29 @@ async function launch(id) {
   await p.locator('#network:not(.off):not(:empty)').waitFor({ state: 'attached' })
   return p
 }
+// CDP supplies renderer events but doesn't move the Windows mouse. For a drag,
+// put the native hit-test probe over the intended starting point as well.
+// Real IPC, timers, capture and world updates are left intact.
+async function hoverForDrag(app, x, y) {
+  return app.evaluateHandle(
+    async ({ screen, BrowserWindow }, point) => {
+      const original = screen.getCursorScreenPoint
+      const win = BrowserWindow.getAllWindows()[0]
+      let sampled = false
+      screen.getCursorScreenPoint = () => {
+        sampled = true
+        return { x: win.getBounds().x + point.x, y: win.getBounds().y + point.y }
+      }
+      const deadline = Date.now() + 1500
+      while (!sampled && Date.now() < deadline) await new Promise((done) => setTimeout(done, 10))
+      if (!sampled) throw Error('native hit test did not run')
+      return () => {
+        screen.getCursorScreenPoint = original
+      }
+    },
+    { x, y },
+  )
+}
 const click = (p, k) => p.locator('[data-do="' + k + '"]').click()
 try {
   await Promise.race([once(proc.stdout, 'data'), pause(3000)])
@@ -162,6 +185,7 @@ try {
   await a.locator('#ball').waitFor()
   const ball = await a.locator('#ball').boundingBox()
   const input = await a.context().newCDPSession(a)
+  const origin = await hoverForDrag(apps[0], ball.x + 16, ball.y + 16)
   const start = Date.now() / 1000 - 0.055
   const mouse = (type, x, y, ms) =>
     input.send('Input.dispatchMouseEvent', {
@@ -180,6 +204,8 @@ try {
     await mouse('mouseMoved', 87, -28, 48)
     await mouse('mouseReleased', 87, -28, 51)
   } finally {
+    await origin.evaluate((restore) => restore())
+    await origin.dispose()
     await input.detach()
   }
   await b.locator('#pet').waitFor({ timeout: 4500 })
@@ -200,13 +226,49 @@ try {
   )
   await a.locator('#pet').waitFor()
   await pause(1150)
+  // Keep the real input sequence observable: cancellation and a rejected
+  // placement must not be mistaken for delayed drawing of an accepted drag.
+  await a.evaluate(() => {
+    window.grabEvents = []
+    for (const type of [
+      'pointerdown',
+      'pointermove',
+      'gotpointercapture',
+      'pointerup',
+      'pointercancel',
+      'lostpointercapture',
+      'blur',
+    ])
+      window.addEventListener(
+        type,
+        (e) => {
+          if (type === 'pointermove' && !e.buttons) return
+          window.grabEvents.push([
+            type,
+            e.target.id,
+            e.timeStamp,
+            e.clientX,
+            e.clientY,
+            document.querySelector('#pet').className,
+          ])
+        },
+        true,
+      )
+  })
   const actor = await a.locator('#pet').boundingBox()
+  const anchor = await hoverForDrag(apps[0], actor.x + 56, actor.y + 45)
   await a.mouse.move(actor.x + 56, actor.y + 45)
   await a.mouse.down()
   await a.mouse.move(actor.x + 112, actor.y + 4, { steps: 4 })
   await a.mouse.up()
+  await anchor.evaluate((restore) => restore())
+  await anchor.dispose()
   await pause(400)
-  assert.ok((await a.locator('#pet').boundingBox()).x > actor.x + 30, 'drag placement failed')
+  const placed = await a.locator('#pet').boundingBox()
+  if (!placed || placed.x <= actor.x + 30) {
+    console.error({ actor, placed, trace: await a.evaluate(() => window.grabEvents) })
+    throw Error('drag placement failed')
+  }
   await a.click('#ball')
   await b.locator('#pet').waitFor()
   await pause(1800)

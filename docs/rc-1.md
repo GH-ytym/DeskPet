@@ -1,6 +1,6 @@
 # 咫尺 0.3.0-rc.1 · Windows 双人试用
 
-[完整短片](demo/deskpet-tour.mp4) · [快速开始](windows-guide.md) · [界面与设计稿](interface.md) · [模型工程](art-direction.md)
+[RC1 原版短片](https://github.com/GH-ytym/DeskPet/blob/cebf8dd531011b246c61687234a1955370f3e531/docs/demo/deskpet-tour.mp4) · [快速开始](windows-guide.md) · [界面与设计稿](interface.md) · [模型工程](art-direction.md)
 
 **交付范围**：Windows x64 免安装、未签名候选版。现场演示可以用本机双开。原始需求中的九项 P0 都有对应实现；跨物理屏幕的连续性、焦点、弱网和长时间运行还需要双机验收。
 

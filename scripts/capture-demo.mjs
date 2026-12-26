@@ -82,6 +82,26 @@ try {
     sleep(8000, [false], { ref: false }),
   ])
   assert.equal(ok, 'ready')
+  if (tour && !source) {
+    // Capture just the landing screen. Use a separate launcher profile so an
+    // existing real session can never be focused or recorded.
+    const starterEnv = { ...env }
+    delete starterEnv.DESKPET_SERVER
+    delete starterEnv.DESKPET_MANAGED_PROFILE
+    const launch = await electron.launch({
+      executablePath: resolve('release/DeskPet/DeskPet.exe'),
+      env: starterEnv,
+      args: ['--force-device-scale-factor=1'],
+      timeout: 18000,
+    })
+    try {
+      const page = await launch.firstWindow({ timeout: 10000 })
+      await page.locator('#pair').waitFor({ timeout: 5000 })
+      await page.screenshot({ path: join(dir, 'starter.png') })
+    } finally {
+      await launch.close()
+    }
+  }
   const a = await seat('a'),
     b = await seat('b')
   await press(a, 'pair')

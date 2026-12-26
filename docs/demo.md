@@ -1,15 +1,15 @@
 # 咫尺 · 演示
 
-[59 秒完整版](demo/deskpet-tour.mp4) · [30 秒双窗版](demo/deskpet-30s.mp4)
+[一分钟完整版](demo/deskpet-tour.mp4) · [30 秒双窗版](demo/deskpet-30s.mp4)
 
-完整版来自 Windows 目录版 0.3.0-rc.1。使用两个本机测试档案。片头是小窝截图；约第 4 秒起为连续轻抚、拎起放下、转圈和扑蝶的桌角实录；约第 22 秒起为下面的双窗段落；第 52 秒后是同一档案中实际填写提醒、打开七日明信片的两幅界面截图。无声、无外部素材。所有输入使用 Playwright 自动操作，只采集本次运行的应用窗口。
+完整版来自 Windows 目录版 0.3.0-rc.2，时长 59 秒。使用两个本机测试档案。片头是小窝截图；第 3 秒起为连续轻抚、拎起放下、转圈和扑蝶的桌角实录；第 20 秒起为下面的双窗段落；最后 9 秒展示该档案中实际填写提醒、打开七日明信片的两幅界面截图，以及独立启动器首页。无声、无外部素材。所有输入使用 Playwright 自动操作，只采集本次运行的应用窗口。
 
 ```powershell
 # 生成完整短片，使用下方相同的 FFmpeg 环境。
 npm run demo:record -- --tour
 ```
 
-使用打包版时先执行 `npm run package:win`，再设置 `$env:PACKAGED='1'`。完整片段输出到 `release/DeskPet-tour.mp4`。剪辑时间由采集时间戳决定，重新录制时总时长略有变化。仅改后期时，依次对同一份完整采集目录执行 `node scripts/render-demo.mjs .data/demo-实际编号` 和 `node scripts/demo-tour.mjs .data/demo-实际编号`。
+使用打包版时先执行 `npm run package:win`，再设置 `$env:PACKAGED='1'`。仅目录版在结尾展示图形启动器；源码版省略这一屏。完整片段输出到 `release/DeskPet-tour.mp4`。剪辑时间由采集时间戳决定，重新录制时总时长略有变化。仅改后期时，依次对同一份完整采集目录执行 `node scripts/render-demo.mjs .data/demo-实际编号` 和 `node scripts/demo-tour.mjs .data/demo-实际编号`。
 
 ## 30 秒双窗：大的那一半，留给你
 

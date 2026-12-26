@@ -1,7 +1,7 @@
 import { build } from 'esbuild'
 import { cpSync, copyFileSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs'
 import { Resvg } from '@resvg/resvg-js'
-mkdirSync('dist', { recursive: true })
+mkdirSync('dist/starter', { recursive: true })
 const desktop = 'apps/desktop/src/'
 const bundle = (file, out, platform = 'node', format = 'cjs') =>
   build({
@@ -17,11 +17,15 @@ const bundle = (file, out, platform = 'node', format = 'cjs') =>
 await Promise.all([
   bundle('apps/server/src/main', 'server.cjs'),
   bundle(desktop + 'main/main', 'main.cjs'),
+  bundle(desktop + 'starter/main', 'starter/main.js', 'browser', 'iife'),
+  bundle(desktop + 'preload/starter-bridge', 'starter/preload.cjs'),
   bundle(desktop + 'preload/desktop-bridge', 'preload.cjs'),
   bundle(desktop + 'renderer/main', 'renderer.js', 'browser', 'iife'),
 ])
 for (const filename of ['index.html', 'style.css', 'panels.css', 'stage.css', 'moment-scene.css'])
   copyFileSync(desktop + 'renderer/' + filename, 'dist/' + filename)
+for (const filename of ['index.html', 'style.css'])
+  copyFileSync(desktop + 'starter/' + filename, 'dist/starter/' + filename)
 cpSync('apps/desktop/assets/atlas', 'dist/atlas', { recursive: true })
 const img = readFileSync('apps/desktop/assets/thread.svg', 'utf8').replace(
   'class="closed"',

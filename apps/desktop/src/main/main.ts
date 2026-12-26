@@ -7,7 +7,6 @@ import {
   powerMonitor,
   safeStorage,
   screen,
-  shell,
   Tray,
   nativeImage,
 } from 'electron'
@@ -23,7 +22,8 @@ import type {
 } from '../../../../packages/protocol/messages'
 import { writeFile } from 'node:fs/promises'
 import { extract } from './model'
-import { chooseStarter, needsStarter } from './startup'
+import { needsStarter } from './startup'
+import { startWelcome } from './welcome'
 const arg = (key: string) =>
   process.argv
     .find((s) => s.startsWith('--' + key + '='))
@@ -58,16 +58,24 @@ const folder = resolve(
 )
 const file = join(folder, 'deskpet.bin')
 if (needsStarter(app.isPackaged, process.platform, process.argv.slice(1), process.env)) {
-  app
-    .whenReady()
-    .then(() => chooseStarter(process.execPath, dialog.showMessageBox, shell.openPath))
-    .catch(() => {
-      dialog.showErrorBox(
-        '无法打开启动器',
-        '请先完整解压体验包，再从 DeskPet.exe 同一目录双击 Trial.cmd（本机双开）、Host.cmd（创建主机）或 Join.cmd（加入）。',
-      )
-    })
-    .finally(() => app.quit())
+  const root = join(
+    process.env.DESKPET_DATA || join(app.getPath('appData'), 'WithinReach'),
+    'starter',
+  )
+  mkdirSync(root, { recursive: true })
+  app.setPath('userData', root)
+  if (!app.requestSingleInstanceLock()) app.quit()
+  else
+    app
+      .whenReady()
+      .then(startWelcome)
+      .catch(() => {
+        dialog.showErrorBox(
+          '无法打开启动器',
+          '请先完整解压体验包，再从同一目录运行 Trial.cmd、Host.cmd 或 Join.cmd。',
+        )
+        app.exit(1)
+      })
 } else {
   mkdirSync(folder, { recursive: true })
   app.setPath('userData', folder)
@@ -334,6 +342,7 @@ async function start() {
   ipcMain.on('hit', (_, zones: number[][], locked: boolean) => {
     hit = zones
     drag = locked
+    if (locked) ignore(false)
   })
   ipcMain.on('edit', (_, active: boolean) => {
     if (editing !== active) {

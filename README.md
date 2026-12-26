@@ -2,18 +2,20 @@
 
 两台电脑共同养一只叫「线团」的小貂。把球甩到另一块屏幕上，或轻点一次，把一根红薯的大半送过去。对方专注时，先把热气留在食盒里。
 
-Windows x64 · 0.3.0-rc.1 · Electron + TypeScript + Blender + Three.js + WebSocket + SQLite。双人试用候选版，暂未完成两台独立电脑验收。
+Windows x64 · 0.3.0-rc.2 · Electron + TypeScript + Blender + Three.js + WebSocket + SQLite。双人试用候选版，暂未完成两台独立电脑验收。
 
-[看 59 秒完整演示](docs/demo/deskpet-tour.mp4) · [看 30 秒双窗互动](docs/demo/deskpet-30s.mp4) · [本版交付与验证](docs/rc-1.md)
+[看一分钟完整演示](docs/demo/deskpet-tour.mp4) · [看 30 秒双窗互动](docs/demo/deskpet-30s.mp4) · [本版交付与验证](docs/rc-2.md)
 
 [![窗边小窝 · 初见与七日灯设计稿](docs/screenshots/window-design.png)](docs/demo/deskpet-tour.mp4)
 
 ## 直接体验
 
-完整解压 Windows x64 包，在文件夹中双击 **DeskPet.exe**。不需要安装 Node、Blender 或配置 AI。
+完整解压 Windows x64 包，在文件夹中双击 **DeskPet.exe**。直接选择模式，无需在命令行输入，也不需要安装 Node、Blender 或配置 AI。
+
+<img src="docs/screenshots/starter.png" alt="Windows 图形启动器" width="320">
 
 - **本机双开**：一个人用两个窗口试一遍。也可直接双击 Trial.cmd。
-- **两台电脑**：可信私网中 A 选「创建主机」，B 选「加入」，输入 A 显示的地址。若使用自建 WSS，两人都选「加入」。两端核对一次性配对码和校验词后再确认。
+- **两台电脑**：可信私网中 A 选「创建主机」，选定可信网卡后复制地址。B 选「加入」，粘贴 A 发来的地址。若使用自建 WSS，两人都选「加入」。两端核对一次性配对码和校验词后再确认。
 
 [Windows 指南](docs/windows-guide.md) · [双机验收表](docs/device-acceptance.md) · [加密中继部署](deploy/README.md)
 
@@ -95,6 +97,7 @@ npm run dev:pair
 | `node tests/care-local.smoke.mjs` | 可选：用已安装的 Ollama qwen2.5:7b 测真实桌面选区、候选与保存 |
 | `npm run test:care-live` | 仅在明确配置模型后运行，发送三条合成备忘给该模型 |
 | `npm run demo:record` | 在独立档案运行本机双窗口并录制 30 秒 MP4，追加 `-- --tour` 另导出完整短片，需要 FFmpeg |
+| `npm run test:starter` | 需先 package:win，验证无参数图形启动、失败重试、双窗与模拟网卡回环 |
 | `npm run test:portable -- <ZIP路径>` | 验证本机可信 ZIP 校验值、解压、真实 Trial.cmd 启动和分步退出 |
 | `npm run archive:win` | 打包后按清单生成 ZIP 和 SHA-256，并回读验证 |
 | `node scripts/device-check.mjs <记录.md>` | 离线检查双机验收表，不代替人工签核 |

@@ -18,6 +18,12 @@ try {
   await page.addInitScript(() => {
     let events
     window.test = { sent: [], zones: [], saves: 0 }
+    // At window bubble phase the stage must already have notified the main
+    // process, even if requestAnimationFrame hasn't run yet.
+    window.addEventListener('pointerdown', (event) => {
+      if (['pet', 'ball', 'butterfly'].includes(event.target.closest('#pet,#ball,#butterfly')?.id))
+        window.test.pressed = window.test.lock
+    })
     window.desk = {
       async init() {
         return {
@@ -80,6 +86,7 @@ try {
     if (i === 2) {
       await page.mouse.move(u, v)
       await page.mouse.down()
+      assert.equal(await page.evaluate(() => window.test.pressed), true)
       await page.waitForFunction(() => window.test.lock)
       await page.mouse.move(80, v - 32, { steps: 5 })
       const [a, b] = await centre(wing)
@@ -120,6 +127,7 @@ try {
   await page.waitForTimeout(1000)
   await page.mouse.move(x, y - 22)
   await page.mouse.down()
+  assert.equal(await page.evaluate(() => window.test.pressed), true)
   await page.mouse.move(x - 3, y - 24)
   assert.equal(await pet.evaluate((e) => e.classList.contains('drag')), false)
   await page.mouse.move(x - 45, y - 95, { steps: 5 })

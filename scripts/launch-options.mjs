@@ -7,11 +7,11 @@ const addressId = (endpoint) =>
 
 // Source and packaged launchers own different databases. Never let a dev run
 // submit a Trial identity or interpret a fresh dev database as an unpair.
-export function clientEnvironment(env, packaged, address) {
+export function clientEnvironment(env, packaged, address, cwd = process.cwd()) {
   const client = { ...env, DESKPET_SERVER: address, DESKPET_MANAGED_PROFILE: '1' }
   delete client.ELECTRON_RUN_AS_NODE
   if (!packaged && !env.DESKPET_DATA)
-    client.DESKPET_DATA = resolve(env.DATA_DIR || '.data', 'profiles')
+    client.DESKPET_DATA = resolve(cwd, env.DATA_DIR || '.data', 'profiles')
   return client
 }
 

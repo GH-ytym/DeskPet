@@ -126,6 +126,7 @@ function simulateTrial(scenario) {
       const n = workers.length, worker = new EventEmitter()
       workers.push(worker)
       worker.kill = () => console.log('kill:' + n)
+      queueMicrotask(() => worker.emit('spawn'))
       console.log('spawn:' + n)
       return worker
     }
@@ -234,11 +235,16 @@ test('fresh Windows bundle keeps previous user files outside the archive and use
   for (const file of [
     'launch.mjs',
     'launch-options.mjs',
+    'launch-session.mjs',
     'server.cjs',
     'DeskPet.exe',
     'DEVICE-CHECK.md',
     'resources/app/dist/main.cjs',
     'resources/app/dist/stage.css',
+    'resources/app/dist/starter/index.html',
+    'resources/app/dist/starter/style.css',
+    'resources/app/dist/starter/main.js',
+    'resources/app/dist/starter/preload.cjs',
   ]) {
     assert.match(manifest.find((e) => e.file === file).sha256, /^[a-f0-9]{64}$/)
   }

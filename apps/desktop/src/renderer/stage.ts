@@ -388,6 +388,10 @@ export function stageControls(
         drag?.node === ball && !focus && !low ? trickLockedOnBall : trick,
       )
     prevX = x
+    publishHits()
+    requestAnimationFrame(frame)
+  }
+  function publishHits() {
     const rects = [
       el('panel'),
       el('toolbar'),
@@ -415,8 +419,14 @@ export function stageControls(
       window.desk.hit(rects, locked)
       lastHit = key
     }
-    requestAnimationFrame(frame)
   }
+  // Chromium pointer capture alone doesn't stop the native 24 ms pass-through
+  // poll. Publish after each target's pointerdown, before waiting for any draw.
+  stage.addEventListener('pointerdown', () => {
+    if (drag || game.dragging) publishHits()
+  })
+  for (const event of ['pointerup', 'pointercancel', 'lostpointercapture', 'blur'])
+    window.addEventListener(event, publishHits)
   frame()
   return startButterflies
 }

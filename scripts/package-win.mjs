@@ -43,6 +43,7 @@ function populate(base, runtime) {
   cpSync(runtime, base, { recursive: true })
   renameSync(join(base, 'electron.exe'), join(base, 'DeskPet.exe'))
   const { name, version, main } = JSON.parse(readFileSync('package.json', 'utf8'))
+  mkdirSync(join(app, 'dist/starter'), { recursive: true })
   mkdirSync(join(app, 'dist/atlas'), { recursive: true })
   writeFileSync(join(app, 'package.json'), JSON.stringify({ name, version, main }))
   // Explicit assets: do not carry over local databases, source maps or stale builds.
@@ -56,6 +57,10 @@ function populate(base, runtime) {
     'preload.cjs',
     'renderer.js',
     'tray.png',
+    'starter/index.html',
+    'starter/style.css',
+    'starter/main.js',
+    'starter/preload.cjs',
     'atlas/props.png',
     'atlas/thread.png',
   ]
@@ -63,7 +68,7 @@ function populate(base, runtime) {
   for (const module of ['three', 'ws'])
     copyFileSync('node_modules/' + module + '/LICENSE', join(base, 'LICENSE-' + module + '.txt'))
   copyFileSync('dist/server.cjs', join(base, 'server.cjs'))
-  for (const file of ['launch.mjs', 'launch-options.mjs'])
+  for (const file of ['launch.mjs', 'launch-options.mjs', 'launch-session.mjs'])
     copyFileSync('scripts/' + file, join(base, file))
   for (const [name, mode] of Object.entries(launchers))
     writeFileSync(join(base, name + '.cmd'), command(mode))
