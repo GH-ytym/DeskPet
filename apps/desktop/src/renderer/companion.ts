@@ -117,7 +117,9 @@ export async function companion(host: HTMLElement) {
     palmAngle = new Euler(),
     forearm = new Quaternion()
   let waveStart = 0,
-    greeted = false
+    greeted = false,
+    liftedAt = 0,
+    heldLastFrame = false
   const rest = Spine.rotation.x
   let last = 0,
     yaw = 0.58,
@@ -168,7 +170,16 @@ export async function companion(host: HTMLElement) {
     const t = motion ? now / 1000 : 0
     run = smooth(run, motion ? speed : 0, 16)
     nap = smooth(nap, +(mode === 'sleep'), 5)
-    lift = smooth(lift, +(mode === 'drag'))
+    const pickedUp = mode === 'drag'
+    if (pickedUp && !heldLastFrame) liftedAt = now
+    heldLastFrame = pickedUp
+    lift = smooth(lift, +pickedUp, 12)
+    // A short alternating paddle eases into a relaxed hang. A change of
+    // direction wakes the feet again without restarting the whole pose.
+    const age = (now - liftedAt) / 1000
+    const paddle = motion ? lift * Math.min(1, 0.12 + 0.88 * exp(-1.35 * age) + Math.abs(look)) : 0
+    const kick = paddle * sin(12 * age)
+    const paw = paddle * sin(12 * age - 0.95)
     if (mode === 'happy' && !greeted) waveStart = now
     greeted = mode === 'happy'
     joy = smooth(joy, +greeted, 12)
@@ -191,12 +202,16 @@ export async function companion(host: HTMLElement) {
       yaw = target
       rate = 0
     }
-    model.rotation.y = yaw + play.turn * direction
+    model.rotation.y = yaw * (1 - 0.46 * lift) + play.turn * direction
+    // Swing around the grip at the top of the head rather than the feet.
+    model.rotation.z = -0.22 * look + 0.045 * kick
+    model.position.x = 2.2 * sin(model.rotation.z)
     if (speed > 0) step = (distance * 2 * PI) / 130
     const stride = sin(step) * run,
       bounce = (1 - cos(2 * step)) * 0.068 * run
     const breath = sin(2.45 * t) * 0.019
     model.position.y = bounce + 0.042 * joy + 0.026 * wave
+    model.scale.x = 1 + play.crouch * 0.06 - lift * 0.035
     model.scale.y = 1 + breath - 0.16 * nap + 0.07 * lift - 0.15 * play.crouch
     Spine.rotation.x =
       rest + 0.19 * run + 0.035 * nap - 0.04 * joy + cue.bow * (cue.luck ? 0.2 : 0.12)
@@ -214,7 +229,8 @@ export async function companion(host: HTMLElement) {
       0.32 * cue.sweep
     Head.rotation.y += 0.14 * cue.balance + 0.18 * play.tilt
     Head.rotation.x += 0.09 * cue.bow - 0.21 * pitch
-    Head.rotation.z += 0.26 * aim
+    Head.rotation.z += 0.26 * aim + 0.08 * paw
+    Head.rotation.x -= 0.13 * lift
     Mouth.position.y = -0.694 - 0.177 * joy
     Mouth.scale.z = 0.3 + 0.7 * joy
     if (now > blinkAt + 190) blinkAt = now + 2400 + Math.random() * 3200
@@ -232,12 +248,15 @@ export async function companion(host: HTMLElement) {
         s *
         (0.32 * nap +
           0.19 * play.wag * sin(t * 16 + s) +
+          0.12 * paw +
           0.11 * stride +
           0.09 * joy * sin(14 * t) +
           0.033 * sin(3 * t + s))
       const foot = joints['Foot' + l]
-      foot.rotation.x = -s * stride * 0.69 + 0.55 * lift - 0.25 * nap + 0.44 * play.reach
-      foot.position.z = 0.05 + Math.max(0, s * cos(step)) * 0.17 * run - 0.1 * lift
+      foot.rotation.x =
+        -s * stride * 0.69 + 0.34 * lift + s * 0.56 * kick - 0.25 * nap + 0.44 * play.reach
+      foot.position.z =
+        0.05 + Math.max(0, s * cos(step)) * 0.17 * run - 0.075 * lift + 0.065 * s * kick
       const arm = joints['Arm' + l]
       const wrist = joints['Wrist' + l]
       // Roll the pad towards the viewer independently of the shoulder.
@@ -246,14 +265,20 @@ export async function companion(host: HTMLElement) {
         s * 0.719 * stride * (1 - hold) -
           0.6 * hold -
           0.25 * joy +
-          0.44 * lift -
+          0.18 * lift -
+          s * 0.52 * paw -
           0.76 * salute -
           0.13 * nap -
           s * 0.33 * cue.balance -
           0.52 * cue.bow -
           1.02 * play.reach,
         s * (0.26 * hold - 0.29 * lift + 0.11 * (joy - salute)),
-        s * (0.778 * salute + 0.51 * play.reach + (near ? 0.108 * wave : 0)),
+        s *
+          (0.778 * salute +
+            0.51 * play.reach +
+            0.46 * lift +
+            s * 0.18 * kick +
+            (near ? 0.108 * wave : 0)),
         'ZYX',
       )
       palm.setFromEuler(palmAngle.set(-2.27, s * (0.32 + 0.275 * wave), s * 0.39, 'ZYX'))
@@ -261,7 +286,12 @@ export async function companion(host: HTMLElement) {
       wrist.quaternion.identity().slerp(forearm, Math.max(salute, play.reach * 0.84))
     }
     Ribbon.rotation.y =
-      0.1 * sin(4 * t) + 0.2 * run + 0.08 * stride + (cue.luck ? 0.33 * cue.bow : 0)
+      0.22 * look +
+      0.12 * paw +
+      0.1 * sin(4 * t) +
+      0.2 * run +
+      0.08 * stride +
+      (cue.luck ? 0.33 * cue.bow : 0)
     for (let i = 0; i < 4; i++) {
       const b = joints['Tail' + i]
       const bend =
@@ -271,6 +301,7 @@ export async function companion(host: HTMLElement) {
         0,
         0.066 * sin(t * 1.84 - i * 0.55) -
           0.009 * rate +
+          0.06 * paddle * sin(9 * age - i * 0.75) +
           0.22 * cue.sweep +
           play.wag * 0.105 * sin(t * 11 - i * 0.83),
       )

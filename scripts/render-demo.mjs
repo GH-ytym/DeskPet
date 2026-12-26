@@ -5,34 +5,22 @@ import { spawnSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 
 function frame(index, title, note) {
-  const leaf = `<path fill="#6a9e82" d="M0 0Q-48-8-42-57Q-2-45 0 0"/><path fill="#89b18d" d="M0 0Q-2-65 45-78Q56-17 0 0"/>`
-  const hills = `<path d="M0 460Q110 355 270 412T604 414T971 399T1280 412V720H0Z" fill="#d6e7d9"/><path d="M0 481Q201 425 350 459T713 462T1017 448T1280 461V720H0Z" fill="#b9d7c4"/>
- <path d="M0 522Q310 497 647 527T1280 511V720H0Z" fill="#88af92"/>`
-  const svg = `<svg width="1280" height="720" xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei" fill="#214f43">
- <defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#fff8e9"/><stop offset="1" stop-color="#f8e9c9"/></linearGradient>
- <clipPath id="skyline"><rect x="80" y="264" width="1120" height="320" rx="32"/></clipPath></defs>
- <rect width="1280" height="720" fill="#faf5e9"/>
- <text x="84" y="78" font-size="29" font-weight="700">咫尺</text>
- <text x="166" y="76" letter-spacing="4" font-family="Georgia" font-size="17" font-weight="700">WITHIN REACH</text>
- <text x="1196" y="76" font-size="17" text-anchor="end" fill="#59776e">本机双窗口实录　/　桌角画面并排合成</text>
- <path d="M80 105H1200" stroke="#d7d8c9" stroke-width="2"/>
- <g text-anchor="middle">
- <text x="640" y="179" font-size="42" font-weight="700">${title}</text>
- <text x="640" y="228" font-size="21" fill="#62796e">${note}</text></g>
- <g clip-path="url(#skyline)">
- <rect width="1280" height="720" fill="url(#sky)"/>
- <circle cx="1038" cy="328" r="40" fill="#ffd68b"/>
- <path d="M895 361q3-16 36-16q14-32 46-9q38-5 48 25Z" fill="#fffbef"/>
- <path d="M218 384q18-29 60-19q15-46 68-14q23-6 33 11q30-5 52 22Z" fill="#fffdf6"/>
- ${hills}
- <g transform="translate(98 492) scale(.73)">${leaf}</g>
- <g transform="translate(1180 482) scale(-.85 .85)">${leaf}</g>
- <path d="M640 265V584" stroke="white" stroke-width="3" opacity=".9" stroke-dasharray="7 8"/>
- <text x="116" y="314" font-size="20" font-weight="700">小雨的桌角</text>
- <text x="1160" y="314" text-anchor="end" font-size="20" font-weight="700">阿禾的桌角</text>
- </g>
- ${['传球', '摸头', '分食', '等一等', '收下', '碰爪'].map((n, i) => `<g transform="translate(${112 + i * 180} 623)"><rect width="148" height="48" rx="24" fill="${index === i ? '#216954' : '#ecebde'}"/><text x="74" y="31" text-anchor="middle" font-size="18" font-weight="700" fill="${index === i ? '#ffffff' : '#65766c'}">0${i + 1}   ${n}</text></g>`).join('')}
- </svg>`
+  const svg = `<svg width="1280" height="720" xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei" fill="#193f36">
+  <rect width="1280" height="720" fill="#f7f8f4"/>
+  <text x="80" y="75" font-size="29" font-weight="700">咫尺</text>
+  <text x="160" y="73" font-size="16" font-family="Segoe UI" letter-spacing="4">WITHIN REACH</text>
+  <text x="1200" y="74" text-anchor="end" font-size="17" fill="#526e66">本机双窗口实录</text>
+  <g text-anchor="middle">
+    <text x="640" y="184" font-size="45" font-weight="700">${title}</text>
+    <text x="640" y="234" font-size="22" fill="#526e66">${note}</text>
+  </g>
+  <rect x="80" y="290" width="1120" height="320" rx="26" fill="#e6eee9"/>
+  <path d="M640 290V610" stroke="#abc8bc" stroke-width="2" stroke-dasharray="6 9"/>
+  <g font-size="20" fill="#386354"><text x="116" y="343">小雨</text>
+  <text x="1164" y="343" text-anchor="end">阿禾</text></g>
+  <rect x="80" y="667" width="1120" height="4" rx="2" fill="#dce4de"/>
+  <rect x="80" y="667" width="${(1120 * (index + 1)) / 6}" height="4" rx="2" fill="#31765d"/>
+  </svg>`
   return new Resvg(svg).render().asPng()
 }
 

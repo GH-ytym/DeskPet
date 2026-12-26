@@ -27,7 +27,7 @@ test('Thread ships as one GLB 2.0 within the desktop budget', () => {
 test('Three.js loads finite geometry and a usable companion rig', async () => {
   const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '')
   const driven = new Set()
-  const coats = new Set()
+  const fibers = new Map()
   scene.updateMatrixWorld(true)
   scene.traverse((mesh) => {
     if (!mesh.isMesh) return
@@ -46,7 +46,8 @@ test('Three.js loads finite geometry and a usable companion rig', async () => {
       )
     if (mesh.name.startsWith('Pile')) {
       assert.ok(mesh.isSkinnedMesh && attributes.color && attributes.normal, mesh.name)
-      coats.add(mesh.name)
+      assert.equal(index.count % 9, 0, mesh.name + ': incomplete three-triangle ribbon')
+      fibers.set(mesh.name, index.count / 9)
     }
     if (!mesh.isSkinnedMesh) return
 
@@ -75,11 +76,33 @@ test('Three.js loads finite geometry and a usable companion rig', async () => {
     }
   })
 
-  for (const region of ['Cheeks', 'Plume', 'Belly', 'PawL', 'PawR']) {
-    assert.ok(
-      [...coats].some((name) => name.endsWith(region)),
-      'Missing groom: ' + region,
-    )
+  // Check individual regions, not just overall file size: the dense plume can
+  // otherwise conceal an accidentally stripped facial or ear groom.
+  const minimum = { Cheeks: 12000, Plume: 10000, Belly: 3000, PawL: 500, PawR: 500 }
+  for (const [region, count] of Object.entries(minimum)) {
+    assert.ok(fibers.get('Pile_' + region) >= count, 'Sparse or missing groom: ' + region)
+  }
+  const skinned = scene.getObjectsByProperty('isSkinnedMesh', true)
+  for (const side of ['L', 'R']) {
+    assert.ok(fibers.get('Pile_Ear_cup_' + side) >= 1200, 'Missing ear groom: ' + side)
+    // A detached highlight would float over the fur when the pupil retracts.
+    for (const [part, joint] of [
+      ['Iris', 'Eye' + side],
+      ['Catchlight', 'Eye' + side],
+      ['Laugh', 'Lid' + side],
+      ['Brow', 'Head'],
+    ]) {
+      const meshes = skinned.filter((m) => m.name.startsWith(part + '_' + side))
+      assert.ok(meshes.length, part + '_' + side)
+      for (const mesh of meshes) {
+        const { skinIndex, skinWeight } = mesh.geometry.attributes
+        const expected = mesh.skeleton.bones.findIndex((bone) => bone.name === joint)
+        for (let i = 0; i < skinIndex.count; i++) {
+          assert.equal(skinIndex.getX(i), expected, mesh.name)
+          assert.equal(skinWeight.getX(i), 1, mesh.name)
+        }
+      }
+    }
   }
 
   // Only the controls used by companion.ts are mandatory; other details are free to evolve.

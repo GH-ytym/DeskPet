@@ -1,12 +1,14 @@
 import { clamp } from '../../../../packages/world/simulation'
 
 // Renderer-local gestures, never serialized. Times are monotonic milliseconds.
-type Trick = 'wave' | 'hop' | 'spin' | 'nuzzle' | 'stretch' | 'peek' | 'nap'
+type Trick = 'wave' | 'hop' | 'spin' | 'nuzzle' | 'stretch' | 'peek' | 'nap' | 'snuggle' | 'land'
 const duration = {
   wave: 1050,
   hop: 930,
   spin: 1320,
   nuzzle: 1580,
+  snuggle: 2140,
+  land: 800,
   stretch: 1970,
   peek: 1920,
   nap: 8500,
@@ -44,6 +46,7 @@ const pulse = (a: number, b: number, x: number) =>
   Math.sin(Math.PI * clamp((x - a) / (b - a), 0, 1))
 
 export class PetPlay {
+  private drop = 0
   private touch = -Infinity
   private count = 0
   private glance = -Infinity
@@ -67,6 +70,11 @@ export class PetPlay {
     this.kind = kind
     this.started = now
     this.next = now + duration[kind] + 6500 + this.random() * 5600
+  }
+  release(height: number, now: number) {
+    this.reset(now)
+    this.drop = clamp(height, 0, 89)
+    if (this.drop > 0) this.start('land', now)
   }
   tap(y: number, now: number) {
     this.count = now - this.touch < 540 ? this.count + 1 : 1
@@ -92,7 +100,11 @@ export class PetPlay {
     this.edge = edge
     if (this.strokes >= 2) {
       this.strokes = 0
-      this.start('nuzzle', now)
+      // Repeated strokes should not keep restarting the eye-close transition.
+      if (this.kind === 'snuggle' && now - this.started < 1700) return
+      if (this.kind === 'nuzzle' && now - this.started < duration.nuzzle) {
+        if (now - this.started >= 320) this.start('snuggle', now)
+      } else this.start('nuzzle', now)
     }
   }
   frame(now: number, ballDirection: number, low: boolean): Expression {
@@ -116,13 +128,34 @@ export class PetPlay {
     }
     if (!kind) return f
     if (low) {
-      if (kind === 'nuzzle') f.close = 1
+      if (kind === 'nuzzle' || kind === 'snuggle') f.close = 1
       if (kind === 'hop' || kind === 'spin' || kind === 'stretch') f.reach = 1
       return f
     }
     const t = now - this.started
     const k = pulse(0, duration[kind], t)
     switch (kind) {
+      case 'land': {
+        // Solve the fall in elapsed time so low frame rates don't swallow the landing.
+        const fall = 1000 * Math.sqrt(this.drop / 1100)
+        const impact = t - fall
+        const force = Math.sqrt(this.drop / 89)
+        f.lift = impact < 0 ? this.drop * (1 - (t / fall) ** 2) : 7 * force * pulse(90, 290, impact)
+        f.crouch = force * (pulse(-20, 130, impact) + 0.32 * pulse(250, 445, impact))
+        f.close = force * pulse(-50, 170, impact)
+        f.wag = force * pulse(0, 480, impact)
+        break
+      }
+      case 'snuggle': {
+        const cuddle = 1 - ramp(1550, 2140, t)
+        f.close = cuddle
+        f.tilt = Math.sin(t * 0.005) * cuddle
+        f.crouch = (0.38 + 0.16 * Math.sin(t * 0.012)) * cuddle
+        f.pitch = 0.55 * cuddle
+        f.reach = 0.82 * pulse(0, 1820, t)
+        f.wag = 0.6 * cuddle
+        break
+      }
       case 'nuzzle':
         f.close = ramp(0, 180, t) - ramp(1150, 1580, t)
         f.tilt = Math.sin(t * 0.008) * k

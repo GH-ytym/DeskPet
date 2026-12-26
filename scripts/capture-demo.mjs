@@ -8,6 +8,9 @@ import { join, resolve } from 'node:path'
 import { createServer } from 'node:net'
 import assert from 'node:assert/strict'
 import { renderDemo } from './render-demo.mjs'
+import { filmPlay, filmJournal, renderTour } from './demo-tour.mjs'
+
+const tour = process.argv.includes('--tour')
 
 mkdirSync('.data', { recursive: true })
 const dir = mkdtempSync(resolve('.data/demo-'))
@@ -54,7 +57,7 @@ async function seat(id) {
   await p.locator('#pet[data-render=rig] canvas').waitFor()
   return p
 }
-function subscribe({ BrowserWindow }, { folder, side }) {
+function subscribe({ BrowserWindow }, { folder, side, crop = 250 }) {
   const win = BrowserWindow.getAllWindows()[0]
   const fs = process.getBuiltinModule('fs')
   const { width, height } = win.getContentBounds()
@@ -65,7 +68,7 @@ function subscribe({ BrowserWindow }, { folder, side }) {
     if (at - last < 26) return
     last = at
     const { width: w, height: h } = img.getSize()
-    const stage = img.crop({ x: 0, y: h - 250, width: w, height: 250 })
+    const stage = img.crop({ x: 0, y: h - crop, width: w, height: crop })
     fs.writeFileSync(folder + '/' + side + '-' + at + '.png', stage.toPNG())
   })
   win.webContents.invalidate()
@@ -91,6 +94,13 @@ try {
   for (const p of [a, b]) {
     await p.locator('#wish').waitFor()
     await p.click('#collapse')
+  }
+  if (tour) {
+    await apps[0].evaluate(subscribe, { folder: dir, side: 'p', crop: 330 })
+    record.play = await filmPlay(a)
+    await apps[0].evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].webContents.endFrameSubscription(),
+    )
   }
   await Promise.all(
     apps.map((app, i) => app.evaluate(subscribe, { folder: dir, side: i ? 'b' : 'a' })),
@@ -155,6 +165,7 @@ try {
       ),
     ),
   )
+  if (tour) await filmJournal(a, dir)
   assert.deepEqual(errors, [])
   console.log('Recorded events (ms):', record)
   writeFileSync(join(dir, 'timeline.json'), JSON.stringify(record, null, 2))
@@ -163,3 +174,4 @@ try {
   if (server.connected) server.disconnect()
 }
 renderDemo(dir)
+if (tour) renderTour(dir)

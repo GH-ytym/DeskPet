@@ -37,7 +37,7 @@ async function makeWindows() {
     root.resize(520, 450)
     root.x = left + frames.length * 552
     root.y = figma.viewport.center.y - 225
-    root.cornerRadius = 26
+    root.cornerRadius = 20
     root.fills = paints(data.paper)
     frames.push(root)
     let scene
@@ -50,7 +50,7 @@ async function makeWindows() {
         scene.resize(l.w, l.h)
         scene.x = l.x
         scene.y = l.y
-        scene.cornerRadius = 18
+        scene.cornerRadius = 13
         scene.clipsContent = true
       }
       const parent = scene && l.y >= 98 && l.y < 246 ? scene : root
@@ -92,7 +92,7 @@ async function makeWindows() {
           : l.y < 98
             ? '分页导航'
             : l.y < 296
-              ? '专注与问候'
+              ? '专注与扑蝶'
               : l.y < 380
                 ? '互动入口'
                 : '底部操作'

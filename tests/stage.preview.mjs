@@ -16,13 +16,13 @@ await build({
   stdin: {
     contents: `
     import { stageControls, practice, receive, clearGift } from './apps/desktop/src/renderer/stage'
-    import { potato } from './apps/desktop/src/renderer/art'
+    import { icon } from './apps/desktop/src/renderer/art'
     import { fresh, perform, advance } from './packages/world/simulation'
     const world = fresh()
     const state = { now:10000, view:{ room:'r', side:0, world }, focus:false, connected:true, paired:true, visible:true, waiting:false }
     let gift
     window.desk = { hit(){} }
-    document.getElementById('share').innerHTML = potato() + '大的给对方'
+    document.getElementById('share').innerHTML = icon('yam') + '<span>大的给对方</span>'
     window.scene = {
       state, clearGift, practice,
       resetBall() {
@@ -185,7 +185,10 @@ try {
   }
   await vectorVisible('#ball', '::before')
   await vectorVisible('#nest')
-  await vectorVisible('#share .yam')
+  // The toolbar now uses an inline line icon, independent of atlas availability.
+  const share = page.locator('#share svg')
+  await share.waitFor({ timeout: 3000 })
+  assert.ok(await share.locator('path').evaluate((node) => node.getTotalLength() > 20))
   await shot('fallback-ready')
   await page.locator('#ball').click()
   assert.equal(await page.evaluate(() => window.scene.state.view.world.trip?.kind), 'chase')

@@ -2,43 +2,38 @@
 
 两台电脑共同养一只叫「线团」的小貂。把球甩到另一块屏幕上，或轻点一次，把一根红薯的大半送过去。对方专注时，先把热气留在食盒里。
 
-Windows x64 双端 0.3.0-preview.5，Electron + TypeScript + Blender + Three.js + WebSocket + SQLite。**目前是可运行的开发版本，不是公网多租户服务。**
+Windows x64 · 0.3.0-rc.1 · Electron + TypeScript + Blender + Three.js + WebSocket + SQLite。双人试用候选版，暂未完成两台独立电脑验收。
 
-[观看 30 秒本机双窗口实录](docs/demo/deskpet-30s.mp4) · [演示脚本](docs/demo.md)
+[看 59 秒完整演示](docs/demo/deskpet-tour.mp4) · [看 30 秒双窗互动](docs/demo/deskpet-30s.mp4) · [本版交付与验证](docs/rc-1.md)
 
-## 直接体验（免 Node）
+[![窗边小窝 · 初见与七日灯设计稿](docs/screenshots/window-design.png)](docs/demo/deskpet-tour.mp4)
 
-Windows x64 测试包完整解压后：单机双开用 **Trial.cmd**；两台电脑在可信私网，由 A 打开 **Host.cmd** 选择网卡，B 打开 **Join.cmd** 输入 A 显示的地址。两端再用一次性配对码确认。不要直接双击 DeskPet.exe。团队有 WSS 时也可在两端 Join。
+## 直接体验
 
-[Windows 指南](docs/windows-guide.md) · [上版 RC2 基线](docs/release-check.md) · [双机验收表](docs/device-acceptance.md) · [加密中继部署](deploy/README.md)
+完整解压 Windows x64 包，在文件夹中双击 **DeskPet.exe**。不需要安装 Node、Blender 或配置 AI。
 
-### 和线团玩 · preview.5
+- **本机双开**：一个人用两个窗口试一遍。也可直接双击 Trial.cmd。
+- **两台电脑**：可信私网中 A 选「创建主机」，B 选「加入」，输入 A 显示的地址。若使用自建 WSS，两人都选「加入」。两端核对一次性配对码和校验词后再确认。
 
-[看 15 秒互动演示](docs/demo/deskpet-play.mp4) · [操作、实现与验证](docs/preview-5.md)
+[Windows 指南](docs/windows-guide.md) · [双机验收表](docs/device-acceptance.md) · [加密中继部署](deploy/README.md)
 
-[![线团伸爪扑蝶](docs/screenshots/butterfly.png)](docs/demo/deskpet-play.mp4)
+## 和线团玩
 
-- 在头顶左右轻划，不用按键就能让它眯眼蹭手。点脸挥爪、戳肚子弹起、连点三次转圈。
-- 右键线团或点「一起扑蝶」，点一下蝴蝶就能玩。也能拖着蝴蝶逗它，松手再扑。三朵花开完就回窝，单人也能体验。
-- 串门的位置、传球和送礼依然由共享世界决定。扑蝶只是本地演出，不会移动另一边的宠物或自动发消息。
+- 在头顶左右轻划，不用按键。再摸一会儿，它会闭上眼睛伸出两只爪子。点脸挥爪、戳肚子弹起、连点三次转圈。
+- 按住拎起来，它会蹬蹬腿，慢慢放松。拖动换向会再摆动，松手后轻轻回弹。
+- 右键线团或点「一起扑蝶」，可以点一下，也能拖着蝴蝶逗它，松手再扑。三朵花开完就回窝。只在本机演出，不会自动发消息。
 
-### 窗边小窝 · preview.4
+[模型与毛发](docs/art-direction.md) · [可编辑的设计稿](docs/interface.md) · [复现视频](docs/demo.md)
 
-![窗边小窝 · 初见和七日灯设计稿](docs/screenshots/window-design.png)
+## 小窝的一天
 
-- 点窗边的小灯，回看那一天。七盏灯从左到右代表最近七天，最右边是今天。当天有本机收发记录就亮一盏，小苗随点亮的天数开花，不需要打卡。
-- 「关怀」写“明天去看展”，可以直接选当天的 09:00 或 20:00，核对后再确认保存。
-- [设计对照和 Figma 桌面插件使用方法](docs/interface.md) · [本版验证记录](docs/preview-4.md)
-
-### 小窝的一天
+点击窗边七盏灯中的任意一盏，可回看当天的收发片段。小苗随点亮的天数开花，不要求连续打卡。
 
 本机时间的晴日、晚霞和月光，会在小窝的同一扇窗外交替出现。配对后可以直接从小窝分食、点心形或传球。想把这一周留住，到 **生活手记 → 近七天 → 制作明信片**，先预览再保存。只有三项本地统计，不带昵称、备忘或星轨。
 
 <img src="docs/screenshots/paired.png" alt="窗边小窝的三个互动入口" width="350"> <img src="docs/screenshots/postcard-preview.png" alt="七日明信片预览" width="350">
 
-[界面设计与导出规范](docs/interface.md) · [上版交付检查](docs/preview-3.md) · [复现 30 秒演示](docs/demo.md)
-
-### 刚好想你
+## 刚好想你
 
 **点一下桌角的心，不会打断另一边。** 两人都在 10 分钟内点过心形，桌角才会亮起双星，飞向彼此、碰爪、画出心形。没有单方面的等待、催促或未回应记录。专注时不播放，之后可从「生活手记」回看。匹配后有 10 分钟静默期。
 
@@ -93,11 +88,13 @@ npm run dev:pair
 | `npm run package:win` | 当前 Windows 架构的未签名目录版，输出 release/DeskPet |
 | `npm run test:layout` | 构建后运行 Edge 多尺寸、三时段、长文本和鼠标命中检查 |
 | `npm run design:board` | 从场景源码与参考截图生成 release/DeskPet-UI.svg |
+| `npm run design:window` | 导出小窝 PNG、SVG 与 Figma 桌面插件 |
+| `npm run test:play` | Edge 手势、拎起、落地、扑蝶和中断验证 |
 | `npm run test:stage` | 已安装 Edge 的无头舞台回归，使用合成时间线 |
 | `npm run test:wss` | OpenSSL + 回环 TLS 中继重跑真服务集成测试，不修改系统证书 |
 | `node tests/care-local.smoke.mjs` | 可选：用已安装的 Ollama qwen2.5:7b 测真实桌面选区、候选与保存 |
 | `npm run test:care-live` | 仅在明确配置模型后运行，发送三条合成备忘给该模型 |
-| `npm run demo:record` | 在独立档案运行本机双窗口并录制 30 秒 MP4，需要 FFmpeg |
+| `npm run demo:record` | 在独立档案运行本机双窗口并录制 30 秒 MP4，追加 `-- --tour` 另导出完整短片，需要 FFmpeg |
 | `npm run test:portable -- <ZIP路径>` | 验证本机可信 ZIP 校验值、解压、真实 Trial.cmd 启动和分步退出 |
 | `npm run archive:win` | 打包后按清单生成 ZIP 和 SHA-256，并回读验证 |
 | `node scripts/device-check.mjs <记录.md>` | 离线检查双机验收表，不代替人工签核 |

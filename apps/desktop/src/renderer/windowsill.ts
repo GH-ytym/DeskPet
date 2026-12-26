@@ -51,7 +51,6 @@ export function windowFrame(phase: Phase, days: boolean[]) {
  <linearGradient id="wr-paper" x2=".8" y2="1"><stop stop-color="#fff7dc"/><stop offset="1" stop-color="${night ? '#f6d8b8' : '#ffe6b9'}"/></linearGradient>
  </defs>
  <path d="M0 0H205V130H0Z" fill="url(#wr-paper)"/>
- <g opacity=".26" stroke="#e7b480">${Array.from({ length: 13 }, (_, i) => `<path d="M${6 + 16 * i} 0v130"/>`).join('')}</g>
  <path d="M201 0h10v121h-10zM209 114h271v9H209z" fill="#8e5137"/>
  <path d="M202 0h4v119h-4zM208 115h272v4H208z" fill="#e79f69"/>
  <path d="M362 0h6v114h-6zM211 64h269v5H211Z" fill="#ffedcb" opacity=".88"/>

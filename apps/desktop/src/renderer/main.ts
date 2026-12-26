@@ -19,7 +19,7 @@ import type {
   Memory,
 } from '../../../../packages/protocol/messages'
 import { stageControls, stopButterflies, practice, receive, clearGift } from './stage'
-import { icon, pet, potato } from './art'
+import { icon } from './art'
 import { formChanged, pickDate, propose, readForm, refreshTimeHint, restoreForm } from './care-form'
 import {
   actionable,
@@ -191,7 +191,7 @@ function controls() {
   input('share').disabled = Boolean(local.pending)
   el('remember').toggleAttribute('data-warm', !local.focus && !!local.received?.length)
   el('share').innerHTML =
-    potato() +
+    icon('yam') +
     '<span>' +
     (local.pending
       ? '正在确认…'
@@ -201,10 +201,9 @@ function controls() {
           ? '暂时离线'
           : '试着分一下') +
     '</span>'
-  el('share').title = view ? '点击立即把大的一半送给 ' + view.partner : '仅本机预览'
-  if (view && !local.pending)
-    el('share').dataset.preview = '大的给 ' + view.partner + '，小的留在这里'
-  else delete el('share').dataset.preview
+  el('share').title = view
+    ? '点击立即把大的一半送给 ' + view.partner + '，小的留给自己'
+    : '仅本机预览'
   el('focus').innerHTML = icon(local.focus ? 'sun' : 'moon') + (local.focus ? '结束专注' : '专注')
   el('focus').className = local.focus ? 'on' : ''
 }
@@ -816,7 +815,7 @@ async function start() {
   profile = init.profile
   endpoint = init.endpoint
   ai = init.ai
-  el('brand').innerHTML = pet + '咫尺 <small>WITHIN REACH</small>'
+  el('brand').innerHTML = '咫尺 <small>WITHIN REACH</small>'
   el('collapse').innerHTML = icon('down')
   el('house').innerHTML = icon('home')
   el('remember').innerHTML = icon('book')

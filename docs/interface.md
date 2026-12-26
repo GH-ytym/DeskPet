@@ -2,7 +2,7 @@
 
 这套界面的起点不是一个聊天框，而是「我忙着的时候，也能把大的那半留给你」。首页只呈现与当前状态相符的动作。插画是界面背景；屏幕下沿的立体线团才是可以摸、拖、追球的共享角色。
 
-## 窗边小窝 · preview.4
+## 窗边小窝 · 0.3.0-rc.1
 
 对照 [main 的 a2be2dc](https://github.com/GH-ytym/DeskPet/tree/a2be2dc)，重点看了 Cottage.vue 的植物、按天回忆和 App.vue 的快捷约定，以及仓库内的小屋、换装和快捷栏截图。两棵 Git 历史独立，原版是双猫、主动串门、消息中转；这里是一只共享小貂，服务端裁决球和宠物的位置。没有直接复制素材、合并协议或引入聊天、文件中转及自动外发。
 
@@ -37,7 +37,7 @@
 ## 画面规范
 
 - 参考面板 520 × 450 DIP，距窗口底部 210 DIP。正文独立滚动，页眉和页签不跟随。预览使用原生 dialog，背景只模糊小窝，不遮桌面。动作按钮图标和文本共用一个命中区。
-- 松针 #253F36 用于正文，常青 #186552 用于主要操作，纸张 #FFFCF6。烤杏表示分食，桃花表示想念，薄荷表示传球，晚星表示回看。色彩以外同时保留动词、方向与文字反馈。
+- 松针 #253F36 用于正文，常青 #186552 用于主要操作，面板 #FFFEFA。界面用同一组线性图标、细分隔线和留白，不再用各色底块分类。彩色留给窗景和桌面角色。指向小窝操作时，窗内插画切换姿势，不会直接发送。
 - 基础间隔 8 px，常用控件圆角 12–20 px，宽屏正文两侧 20 px，窄屏 12 px。图文按钮变窄时先移除次级说明，长昵称用省略号和完整悬浮提示，连接页显示全名。
 - 山谷 480 × 148，角色中心在横幅约 74% 处。左侧雾面留给文字。按本机时钟在 06:00、17:00、20:00 变换天色，不查询天气或对方电脑。
 - 明信片只接收三个整数和场景时段。所有插图随包提供，主进程校验 PNG 类型、尺寸、字节上限和当前房间，重新编码并通过系统保存框写出。保存不会改变另一端的手记。
@@ -54,5 +54,5 @@ npm run design:board
 
 ## 开源实现参考
 
-- [Microsoft Fluent UI · Tab 样式](https://github.com/microsoft/fluentui/blob/2a7b620d972da33efc97f8f19030cb7d6e41910b/packages/react-components/react-tabs/library/src/components/Tab/useTabStyles.styles.ts)：将密度、选中指示和键盘焦点分开处理。小窝用深色实心底和反白图标标记选中，键盘焦点另有描边。
+- [Microsoft Fluent UI · Tab 样式](https://github.com/microsoft/fluentui/blob/2a7b620d972da33efc97f8f19030cb7d6e41910b/packages/react-components/react-tabs/library/src/components/Tab/useTabStyles.styles.ts)：将密度、选中指示和键盘焦点分开处理。小窝用墨绿下划线与加粗文字标记选中，键盘焦点另有描边。
 - [Radix Primitives · Tabs](https://github.com/radix-ui/primitives/blob/98ec68bf18c56f80fe939db6ec394753a3c408b8/packages/react/tabs/src/tabs.tsx)：参考 tablist、tab、tabpanel 语义、方向键循环和单一 Tab 停靠点。用现有 TypeScript 与原生按钮实现，未搬入 React 运行时或第三方图形。

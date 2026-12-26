@@ -252,7 +252,7 @@ export function stageControls(
         }
         return
       }
-      play.reset(performance.now())
+      play.release(d.y, performance.now())
       if (view) act({ kind: 'place', x })
       else standalone.pet = x
     } else {
@@ -281,8 +281,6 @@ export function stageControls(
     })
   const trickLockedOnBall = { ...neutral }
   let prevX = 0,
-    height = 0,
-    velocity = 0,
     last = performance.now()
   function frame() {
     const now = performance.now()
@@ -360,7 +358,7 @@ export function stageControls(
     if (actor.dataset.play !== trick.kind) actor.dataset.play = trick.kind
     const sleeping = focus || trick.kind === 'nap'
     actor.className =
-      drag?.node === actor
+      drag?.node === actor && drag.moved
         ? 'drag'
         : moving
           ? 'run'
@@ -376,21 +374,8 @@ export function stageControls(
     const j = w.trip
     const dir = j ? (w.pet > j.from ? 1 : -1) : -sign
     const speed = j ? clamp(Math.min(t - j.start, j.end - t) / ((j.end - j.start) * 0.16), 0, 1) : 0
-    const held = drag?.node === actor
-    if (held) {
-      height = drag!.y
-      velocity = 0
-    } else if (low) {
-      height = velocity = 0
-    } else if (height > 0 || velocity) {
-      velocity -= 2200 * dt
-      height += velocity * dt
-      if (height <= 0) {
-        height = 0
-        velocity = velocity < -145 ? -velocity * 0.22 : 0
-      }
-    }
-    pos(actor, chase?.x ?? x, height + trick.lift)
+    const held = drag?.node === actor && drag.moved ? drag : null
+    pos(actor, chase?.x ?? x, held ? held.y : trick.lift)
     actor.style.setProperty('--face', String(dir))
     if (visible && !actor.hidden)
       pose?.(

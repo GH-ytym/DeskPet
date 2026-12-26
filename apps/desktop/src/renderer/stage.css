@@ -13,7 +13,7 @@
 .portion.small {
   clip-path: polygon(var(--cut), 0% 100%);
 }
-:root[data-props='fallback'] :is(#nest, .box, .portion, .yam, .yarn),
+:root[data-props='fallback'] :is(#nest, .box, .portion),
 :root[data-props='fallback'] #ball::before {
   background-image: var(--vector-props);
 }
@@ -134,39 +134,7 @@
 #ball.drag {
   cursor: grabbing;
 }
-#share:hover .yam,
-#share:focus-visible .yam {
-  translate: 0 -2px;
-  rotate: -10deg;
-}
-@media (prefers-reduced-motion: reduce) {
-  #stage * {
-    transition: none;
-  }
-  #share:hover .yam,
-  #share:focus-visible .yam {
-    translate: none;
-    rotate: none;
-  }
-}
-
 /* Paper butterflies: the moving art never changes the size of a click target. */
-#body .play-button {
-  background: #ffeccf;
-  color: #87451f;
-  border-radius: 18px;
-  font-size: 13px;
-  padding: 2px 13px 2px 7px;
-  border: 1px solid #f8d8aa;
-}
-#body .play-button:hover {
-  background: #ffe1b4;
-}
-.play-button svg {
-  width: 24px;
-  height: 24px;
-  color: #ed7550;
-}
 #butterfly,
 #meadow-game,
 #pollen {
@@ -182,11 +150,11 @@
 #meadow-game {
   left: 50%;
   bottom: min(276px, calc(100vh - 48px));
-  background: #fffaec;
-  border: 1px solid #e3d6b5;
-  box-shadow: 0 4px 12px #5233222e;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  box-shadow: 0 2px 8px #20392d24;
   color: #325947;
-  border-radius: 24px;
+  border-radius: 16px;
   font-size: 13px;
   padding: 6px 12px 6px 16px;
   gap: 12px;
@@ -195,7 +163,7 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  color: #d06536;
+  color: var(--green);
 }
 .buds b,
 .buds i {
@@ -206,12 +174,11 @@
 }
 .buds i {
   border-radius: 50%;
-  border: 1.5px dashed #cc9861;
-  background: #ffebc9;
+  border: 1px solid #bfd0c7;
 }
 #meadow-game span:last-child {
   font-size: 19px;
-  color: #8a654d;
+  color: var(--faded);
 }
 #butterfly {
   width: 54px;
@@ -221,8 +188,6 @@
   background: radial-gradient(#fff4bcaa, transparent 70%);
   color: #ff745b;
   filter: drop-shadow(0 2px 2px #79432266);
-}
-#butterfly {
   cursor: grab;
   touch-action: none;
 }
@@ -256,8 +221,8 @@
 }
 #pollen i {
   position: absolute;
-  width: 8px;
-  height: 12px;
+  width: 6px;
+  height: 9px;
   background: #ffce55;
   border: 1px solid white;
   border-radius: 60% 10% 60% 30%;
@@ -286,7 +251,7 @@
 #pollen i:nth-child(6) {
   --a: 315deg;
 }
-#pet:is([data-play='hop'], [data-play='spin'], [data-play='nuzzle'])::after {
+#pet:is([data-play='hop'], [data-play='spin'], [data-play='nuzzle'], [data-play='snuggle'])::after {
   content: '✦';
   position: absolute;
   left: 47%;
@@ -300,21 +265,25 @@
     -1px 0 white;
   pointer-events: none;
 }
-#pet[data-play='nuzzle']::after {
-  content: '♥ ♥';
+#pet:is([data-play='nuzzle'], [data-play='snuggle'])::after {
+  content: '♥';
   color: #e26762;
   font-size: 17px;
 }
 #pet[data-play='spin']::after {
-  content: '✦ ✧ ✦';
-  left: 30%;
+  content: '✧';
 }
 #pet[data-play='bloom']::after {
   content: '✿';
   font-size: 26px;
   color: #f1785a;
 }
-#pet[data-render='atlas']:is([data-play='nuzzle'], [data-play='pounce'], [data-play='hop'])
+#pet[data-render='atlas']:is(
+    [data-play='nuzzle'],
+    [data-play='snuggle'],
+    [data-play='pounce'],
+    [data-play='hop']
+  )
   .portrait {
   background-position: 50% 0;
 }
@@ -322,8 +291,7 @@
   #butterfly svg {
     animation: drift-wing 1.85s infinite ease-in-out alternate;
   }
-  #butterfly .wings,
-  .play-button:hover .wings {
+  #butterfly .wings {
     transform-origin: center;
     animation: open-wing 0.42s ease-in-out infinite alternate;
   }
@@ -333,7 +301,7 @@
   #pet[data-play='spin'][data-render='atlas'] .portrait {
     animation: paper-roll 1.25s ease-in-out;
   }
-  #pet[data-play='nuzzle']::after {
+  #pet:is([data-play='nuzzle'], [data-play='snuggle'])::after {
     animation: rise 1.58s both;
   }
 }

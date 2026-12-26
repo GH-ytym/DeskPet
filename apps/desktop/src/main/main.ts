@@ -7,6 +7,7 @@ import {
   powerMonitor,
   safeStorage,
   screen,
+  shell,
   Tray,
   nativeImage,
 } from 'electron'
@@ -22,6 +23,7 @@ import type {
 } from '../../../../packages/protocol/messages'
 import { writeFile } from 'node:fs/promises'
 import { extract } from './model'
+import { chooseStarter, needsStarter } from './startup'
 const arg = (key: string) =>
   process.argv
     .find((s) => s.startsWith('--' + key + '='))
@@ -54,22 +56,35 @@ const folder = resolve(
   scoped ? 'server-' + createHash('sha256').update(parsed.href).digest('hex').slice(0, 16) : '.',
   profile,
 )
-mkdirSync(folder, { recursive: true })
-app.setPath('userData', folder)
 const file = join(folder, 'deskpet.bin')
-if (!app.requestSingleInstanceLock()) {
-  app.quit()
-} else {
+if (needsStarter(app.isPackaged, process.platform, process.argv.slice(1), process.env)) {
   app
     .whenReady()
-    .then(start)
+    .then(() => chooseStarter(process.execPath, dialog.showMessageBox, shell.openPath))
     .catch(() => {
       dialog.showErrorBox(
-        '咫尺无法启动',
-        '无法读取本机加密档案或初始化桌面。请检查 Windows 用户、磁盘权限并备份原档案后重试。',
+        '无法打开启动器',
+        '请先完整解压体验包，再从 DeskPet.exe 同一目录双击 Trial.cmd（本机双开）、Host.cmd（创建主机）或 Join.cmd（加入）。',
       )
-      app.exit(1)
     })
+    .finally(() => app.quit())
+} else {
+  mkdirSync(folder, { recursive: true })
+  app.setPath('userData', folder)
+  if (!app.requestSingleInstanceLock()) {
+    app.quit()
+  } else {
+    app
+      .whenReady()
+      .then(start)
+      .catch(() => {
+        dialog.showErrorBox(
+          '咫尺无法启动',
+          '无法读取本机加密档案或初始化桌面。请检查 Windows 用户、磁盘权限并备份原档案后重试。',
+        )
+        app.exit(1)
+      })
+  }
 }
 let win: BrowserWindow, tray: Tray, socket: WebSocket | undefined
 let quitting = false,

@@ -77,3 +77,36 @@ test('perches avoid the actor and stay on screen; contact and return never overs
     }
   }
 })
+
+test('strokes sustain eye closure, build a cuddle, and stop on a new gesture', () => {
+  const pet = new PetPlay()
+  for (const [i, x] of [0.2, 0.8, 0.2, 0.8, 0.2].entries()) pet.hover(x, 0.3, i * 100)
+  assert.equal(pet.frame(400, 1, false).close, 1)
+  pet.hover(0.8, 0.3, 600)
+  pet.hover(0.2, 0.3, 850)
+  const cuddle = pet.frame(1560, 1, false)
+  assert.equal(cuddle.kind, 'snuggle')
+  assert.ok(cuddle.reach > 0.7 && cuddle.close === 1)
+  assert.equal(pet.frame(1560, 1, true).reach, 0)
+  pet.tap(0.1, 1650)
+  assert.equal(pet.frame(1700, 1, false).kind, 'wave')
+})
+
+test('landing absorbs the drop, rebounds once and respects reduced motion and cancellation', () => {
+  const pet = new PetPlay()
+  for (const height of [0, 2, 18, 58, 89]) {
+    pet.release(height, 100)
+    assert.equal(pet.frame(100, 1, false).lift, height)
+    assert.equal(pet.frame(100, 1, true).lift, 0)
+    const at = 100 + 1000 * Math.sqrt(height / 1100)
+    if (height) {
+      assert.ok(pet.frame(at, 1, false).lift < 0.001)
+      assert.ok(pet.frame(at + 50, 1, false).crouch > 0)
+      assert.ok(pet.frame(at + 185, 1, false).lift > 0)
+    }
+    assert.equal(pet.frame(910, 1, false).kind, '')
+  }
+  pet.release(89, 1000)
+  pet.reset(1020)
+  assert.equal(pet.frame(1020, 1, false).lift, 0)
+})

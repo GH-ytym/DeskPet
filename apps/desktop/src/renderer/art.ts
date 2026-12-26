@@ -1,5 +1,9 @@
 export const pet = '<i class="portrait" aria-hidden="true"></i>'
 export const icons: Record<string, string> = {
+  yam: 'M3 20C4 17 2 13 7 8S17 5 20 3C19 7 23 11 16 17S8 19 3 20Z M8 11Q12 6 17 7Q17 12 12 14Z M7 16h.1',
+  yarn: 'M18 11a8 8 0 1 1-16 0 8 8 0 1 1 16 0 M3 8Q10 10 13 18 M6 5Q13 7 17 14 M14 5L10 7 M8 11L4 15 M13 18Q16 16 18 19T22 18',
+  flutter:
+    'M12 11C8 4 1 2 2 8Q2 12 6 13C1 18 9 23 12 15C15 23 23 18 18 13Q22 12 22 8C23 2 16 4 12 11V16 M10 3L12 6 14 3',
   home: 'M3 10 12 3l9 7v10H3z M9 20v-7h6v7',
   mail: 'M3 5h18v14H3z M3 6l9 7 9-7',
   lock: 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3',
@@ -22,9 +26,6 @@ export const icon = (name: string) =>
   '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="' +
   icons[name] +
   '"/></svg>'
-export function potato(large = true, cut = 0, plated = false) {
-  return `<i class="yam" style="background-position-x:${plated ? '0%' : large ? '100%' : '50%'};background-position-y:50%;rotate:${cut ? 6 : 0}deg"></i>`
-}
 export const parcel = '<i class="box"></i><i class="box lid"></i>'
 export const portion = (large: boolean, cut: number, luck: boolean) =>
   '<i class="portion' +
