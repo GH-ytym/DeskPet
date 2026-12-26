@@ -8,7 +8,7 @@ const { outputFiles } = await build({
   write: false,
   format: 'esm',
 })
-const { inferDue, eventDay, parseSchedule } = await import(
+const { dateChoices, inferDue, eventDay, parseSchedule } = await import(
   'data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64')
 )
 const now = new Date(2026, 11, 25, 13, 0, 45)
@@ -134,4 +134,30 @@ test('corrections, competing dates, periods, ranges and unsupported lead times s
     '明天9点以后',
   ])
     expectSchedule(phrase)
+})
+
+test('date-only drafts offer future local slots, never silently invent a due time', () => {
+  assert.deepEqual(dateChoices('明天去看展', now), ['2026-12-26T09:00', '2026-12-26T20:00'])
+  assert.deepEqual(dateChoices('今天散步', now), ['2026-12-25T20:00'])
+  assert.deepEqual(dateChoices('周六见面', now), dateChoices('明天去看展', now))
+  assert.deepEqual(dateChoices('下周一吃饭', now), ['2026-12-28T09:00', '2026-12-28T20:00'])
+  assert.deepEqual(dateChoices('1月2日滑雪', now), ['2027-01-02T09:00', '2027-01-02T20:00'])
+  expectSchedule('明天去看展')
+  for (const t of [
+    '明晚出发',
+    '后天下午',
+    '可能明天或后天',
+    '下周三提前一天',
+    '明天20:00',
+    '周六三点',
+    '后天取消',
+    '今天到明天',
+    '2月30日',
+    '昨天',
+    '本周一',
+    '下周三前一晚提醒',
+    '明早',
+    '明天９．３０',
+  ])
+    assert.deepEqual(dateChoices(t, now), [], t)
 })

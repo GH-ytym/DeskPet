@@ -272,29 +272,24 @@ header {
 }
 nav {
   flex: none;
-  padding: 0 var(--inset);
-  border-bottom: 1px solid var(--line);
+  padding: 3px;
+  margin: 0 var(--inset);
+  gap: 2px;
+  border-radius: 13px;
+  background: #f2f0e6;
 }
 nav button {
-  border-radius: 9px;
+  border-radius: 11px;
+  transition: transform 0.12s;
   flex: 1;
-  position: relative;
   color: var(--faded);
-  padding: 9px 4px 11px;
+  padding: 6px 4px;
   font-size: 13px;
 }
 nav button.selected {
-  color: var(--green);
-  background: linear-gradient(transparent 5%, #e4f1e898);
-}
-nav button.selected:after {
-  content: '';
-  position: absolute;
-  bottom: -1px;
-  border-radius: 4px 4px 0 0;
-  height: 3px;
-  width: 50%;
+  color: var(--paper);
   background: var(--green);
+  box-shadow: 0 2px 4px #174f3f20;
 }
 #body {
   position: relative;
@@ -336,51 +331,112 @@ nav button.selected:after {
   border-radius: 18px;
   overflow: hidden;
   height: 148px;
-  padding: 20px 23px;
+  padding: 18px 0 0 3.75%;
   background: #fcf1d4;
 }
-.hero .meadow {
+.hero .meadow,
+.hero .sill {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   z-index: -1;
 }
+/* Same seven 36-unit cells as the string in windowsill.ts (480 × 148). */
+.lamp-row {
+  position: absolute;
+  left: 44.79%;
+  width: 52.5%;
+  top: 0;
+  height: 31%;
+  display: flex;
+}
+#body .lamp-row button {
+  transform: none;
+  flex: 1;
+  padding: 0;
+  min-width: 0;
+  border-radius: 10px;
+}
+#body .lamp-row button:is(:hover, :focus-visible) {
+  background: linear-gradient(#ffea8d30, #fff7bd77);
+  outline: 1px solid #fff9d4;
+  outline-offset: -2px;
+}
+.lamp-row button:is(:hover, :focus-visible)::after {
+  content: attr(data-hint);
+  position: absolute;
+  top: 96%;
+  right: 5%;
+  border-radius: 9px;
+  padding: 5px 8px;
+  font-size: 11px;
+  font-weight: 500;
+  background: #203d35;
+  color: white;
+  white-space: nowrap;
+  pointer-events: none;
+}
 .hero .animal {
   position: absolute;
-  width: 122px;
-  left: 74%;
-  bottom: -5px;
+  width: min(23%, 101px);
+  left: 70%;
+  bottom: 5%;
   transform: translateX(-50%) scaleX(-1);
   filter: drop-shadow(0 3px 1px #67331626);
 }
 .hero h1 {
-  font: 700 23px 'Microsoft YaHei UI';
-  margin: 7px 0 5px;
-  letter-spacing: 0.4px;
-  max-width: 57%;
+  font: 700 21px 'Microsoft YaHei UI';
+  margin: 6px 0;
+  max-width: 35%;
   white-space: nowrap;
   text-overflow: ellipsis;
   overflow: hidden;
 }
 .hero small {
   display: block;
-  width: max-content;
-  max-width: 56%;
-  color: #3c6354;
-  line-height: 1.5;
-  text-shadow: 0 0 5px #fffae7;
+  width: 36%;
+  color: #425e51;
+  font-size: 13px;
 }
 .overline {
-  font-size: 11px;
-  letter-spacing: 1.2px;
+  font-size: 12px;
   font-weight: 600;
-  color: #93551f;
+  color: #905322;
   gap: 5px;
 }
 .overline svg {
   width: 15px;
   fill: #ffcc69;
+}
+#body .recap {
+  width: 100%;
+  margin-top: 12px;
+  background: #f3f2e7;
+  padding: 0 14px;
+  min-height: 48px;
+  border-radius: 15px;
+}
+.recap svg:first-child {
+  color: #b7612a;
+  fill: #ffce71;
+}
+.recap span {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--faded);
+  margin-left: 8px;
+}
+.recap strong {
+  margin-left: auto;
+  font-size: 13px;
+}
+.recap strong,
+.recap svg:last-child {
+  color: var(--green);
+}
+#body .recap:hover {
+  background: #ebeeda;
 }
 .home-caption,
 .home-footer,
@@ -512,6 +568,23 @@ nav button.selected:after {
 #memory::placeholder {
   color: #827562;
 }
+#date-options:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  padding-left: 5px;
+  color: var(--green);
+  font-weight: 600;
+}
+#date-options button {
+  background: #e2f1e2;
+  border-color: #b3d1b9;
+  font-variant-numeric: tabular-nums;
+}
+#date-options button:hover {
+  background: #d1e9d4;
+}
 .extract button {
   background: #fffdf7;
   color: var(--green);
@@ -591,6 +664,11 @@ nav button.selected:after {
 }
 .week-strip span {
   flex: 1;
+  min-width: 0;
+}
+.week-strip button {
+  display: block;
+  width: 100%;
   background: #f4f2e9;
   text-align: center;
   font-size: 12px;
@@ -606,6 +684,23 @@ nav button.selected:after {
 .week-strip .active {
   background: #dbeee4;
   color: var(--green);
+}
+.week-strip button:hover {
+  background: #ebe4ce;
+}
+.week-strip button[aria-pressed='true'] {
+  background: var(--green);
+  color: var(--paper);
+}
+.day-replay {
+  margin-top: 10px;
+  background: #fff3d9;
+  border-radius: 14px;
+  padding: 10px 14px;
+  font-size: 13px;
+}
+.day-replay p:last-child {
+  margin-bottom: 0;
 }
 .empty {
   padding: 5px 0;
@@ -737,14 +832,27 @@ nav button.selected:after {
     gap: 0;
   }
   .hero {
-    padding: 17px 14px;
+    padding: 13px 0 0 3%;
     height: 128px;
   }
   .hero .animal {
-    width: min(27vw, 108px);
+    width: min(25%, 86px);
   }
   .hero h1 {
-    font-size: 19px;
+    font-size: clamp(14px, 4vw, 18px);
+  }
+  .hero small {
+    font-size: 11px;
+  }
+  #body .recap {
+    margin-top: 7px;
+    min-height: 36px;
+    padding: 0 8px;
+    gap: 4px;
+  }
+  .recap span {
+    font-size: 11px;
+    margin-left: 2px;
   }
   .home-caption {
     margin: 8px 0;
@@ -795,12 +903,12 @@ nav button.selected:after {
   }
   .hero {
     height: 118px;
-    padding: 14px 10px;
+    padding: 11px 0 0 3%;
   }
   .hero h1 {
-    font-size: 16px;
+    font-size: 14px;
     letter-spacing: 0;
-    margin: 5px 0;
+    margin: 3px 0;
   }
   .hero small {
     font-size: 11px;
@@ -808,6 +916,12 @@ nav button.selected:after {
   .overline {
     font-size: 10px;
     letter-spacing: 0.5px;
+  }
+  .recap strong {
+    display: none;
+  }
+  .recap svg:last-child {
+    margin-left: auto;
   }
   .home-caption {
     font-size: 13px;
@@ -901,11 +1015,11 @@ nav button.selected:after {
     padding-block: 6px;
   }
   .hero small {
-    max-width: 62%;
+    max-width: 36%;
     font-size: 10px;
   }
   .hero h1 {
-    font-size: 17px;
+    font-size: clamp(14px, 4vw, 17px);
   }
   #panel .hero {
     height: 98px;
@@ -915,6 +1029,6 @@ nav button.selected:after {
     padding-block: 10px;
   }
   .hero .animal {
-    width: min(25vw, 92px);
+    width: min(25%, 66px);
   }
 }

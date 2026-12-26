@@ -1,4 +1,4 @@
-import { parseSchedule, sensitive } from '../main/reminders'
+import { parseSchedule, sensitive, dateChoices } from '../main/reminders'
 import type { Bridge } from '../preload/desktop-bridge'
 
 const field = (id: string) => document.getElementById(id) as HTMLInputElement
@@ -23,8 +23,46 @@ export function formChanged(id: string) {
   } else if (id === 'due' || id === 'event') field(id).removeAttribute('data-inferred')
   updateForm()
 }
+function showDateChoices(text: string) {
+  const group = field('date-options')
+  const choices = field('due').value ? [] : dateChoices(text)
+  const signature = choices.join(',')
+  if (group.dataset.choices === signature) return
+  group.dataset.choices = signature
+  group.hidden = !choices.length
+  document.querySelector<HTMLButtonElement>('[data-do="parse"]')!.hidden = !!choices.length
+  group.replaceChildren()
+  if (!choices.length) return
+  const d = new Date(choices[0])
+  group.append(`${d.getMonth() + 1}/${d.getDate()} 周${'日一二三四五六'[d.getDay()]}`)
+  for (const choice of choices) {
+    const option = document.createElement('button')
+    option.dataset.do = 'pick-date:' + choice.replace(':', '')
+    option.textContent = choice.slice(-5)
+    option.setAttribute('aria-label', '填入 ' + choice.replace('T', ' '))
+    group.append(option)
+  }
+}
+
+export function pickDate(value: string, saveDraft: () => void) {
+  const choice = dateChoices(field('memory').value).find((t) => t.replace(':', '') === value)
+  const due = field('due')
+  if (!choice || due.value) {
+    refreshTimeHint()
+    return message('日期或时间有变，请重新核对。')
+  }
+  revision++
+  due.value = choice
+  due.setAttribute('data-inferred', '')
+  message('已填入提醒时刻，核对后再保存。')
+  updateForm()
+  saveDraft()
+  due.focus({ preventScroll: true })
+}
+
 export function refreshTimeHint() {
   const text = field('memory').value
+  showDateChoices(text)
   const slot = document.getElementById('time-hint')!
   const { due } = parseSchedule(text)
   const d = new Date(due)

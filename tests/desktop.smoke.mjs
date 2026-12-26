@@ -111,8 +111,9 @@ try {
   assert.match(words, /^\p{Script=Han}{2} · \p{Script=Han}{2}$/u)
   assert.equal(await b.locator('.check-words').textContent(), words)
   await click(a, 'approve')
-  await b.getByText('和 小雨 的小窝').waitFor()
-  await a.getByText('和 阿禾 的小窝').waitFor()
+  await b.getByText('和小雨的小窝').waitFor()
+  await a.getByText('和阿禾的小窝').waitFor()
+  assert.equal(await a.locator('.sill [data-lit=true]').count(), 0)
   await a.screenshot({ path: '.data/paired.png', omitBackground: true })
   await click(a, 'wish')
   await pause(350)
@@ -144,11 +145,31 @@ try {
   await b.click('#collapse')
   assert.equal(await b.locator('.moment-scene').count(), 0)
   assert.deepEqual(await stamp(a), firstMatch)
+  // The renderer measures the last 80 ms of pointer samples. CDP round trips
+  // under load must not accidentally turn this test's flick into a stationary drag.
+  await a.locator('#ball').waitFor()
   const ball = await a.locator('#ball').boundingBox()
-  await a.mouse.move(ball.x + 16, ball.y + 16)
-  await a.mouse.down()
-  await a.mouse.move(ball.x + 87, ball.y - 28, { steps: 3 })
-  await a.mouse.up()
+  const input = await a.context().newCDPSession(a)
+  const start = Date.now() / 1000 - 0.055
+  const mouse = (type, x, y, ms) =>
+    input.send('Input.dispatchMouseEvent', {
+      type,
+      x: ball.x + x,
+      y: ball.y + y,
+      timestamp: start + ms / 1000,
+      button: 'left',
+      buttons: type === 'mouseReleased' ? 0 : 1,
+      clickCount: type === 'mouseMoved' ? 0 : 1,
+    })
+  try {
+    await mouse('mousePressed', 16, 16, 0)
+    await mouse('mouseMoved', 40, 1, 16)
+    await mouse('mouseMoved', 63, -14, 32)
+    await mouse('mouseMoved', 87, -28, 48)
+    await mouse('mouseReleased', 87, -28, 51)
+  } finally {
+    await input.detach()
+  }
   await b.locator('#pet').waitFor({ timeout: 4500 })
   await pause(1800)
   assert.equal(await a.locator('#pet').isVisible(), false)
@@ -189,8 +210,17 @@ try {
   await a.screenshot({ path: '.data/delivery.png', omitBackground: true })
   await a.click('#remember')
   await a.getByText('收到 · 大的那半红薯').waitFor()
+  await click(a, 'tab:0')
+  assert.equal(await a.locator('.sill [data-lit=true]').count(), 1)
+  await a.locator('.lamp-row button[data-hint*="收发 1 份"]').click()
+  await a.locator('.day-replay').filter({ hasText: '收到 · 大的那半红薯' }).waitFor()
+  await click(a, 'period')
   await click(a, 'care')
+  await a.fill('#memory', '明天去看展')
+  await a.locator('#date-options button').filter({ hasText: '20:00' }).click()
+  assert.match(await a.inputValue('#due'), /T20:00/)
   await a.fill('#memory', '明天晚上8点面试')
+  assert.equal(await a.inputValue('#due'), '')
   await click(a, 'parse')
   assert.match(await a.inputValue('#due'), /T20:00/)
   await click(a, 'save')

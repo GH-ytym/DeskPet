@@ -165,6 +165,36 @@ export function parseSchedule(text: string, now = new Date()): { due: string; ev
   return { due: localDate(day), eventDate }
 }
 
+// A date without a clock is not a schedule. Only offer explicit, local choices.
+// Never append a guessed hour to untrusted text or pass it through the model.
+export function dateChoices(text: string, now = new Date()): string[] {
+  const s = text.normalize('NFKC').replace(/\s+/g, '')
+  if (
+    !s ||
+    !Number.isFinite(+now) ||
+    correction.test(s) ||
+    uncertain.test(s) ||
+    range.test(s) ||
+    s.match(leadPattern) ||
+    s.match(periods)
+  )
+    return []
+  const parsed = calendar(s, now)
+  if (
+    !parsed ||
+    extraTime.test(parsed.rest) ||
+    /[0-9:点时分秒刻]|早|午|晚|夜|傍晚|周末|周内|之前|之后|前夕|[至到]周/.test(parsed.rest)
+  )
+    return []
+  const result: string[] = []
+  for (const hour of [9, 20]) {
+    const candidate = new Date(+parsed.day)
+    candidate.setHours(hour, 0, 0, 0)
+    if (+candidate > +now && candidate.getHours() === hour) result.push(localDate(candidate))
+  }
+  return result
+}
+
 export function inferDue(text: string, now = new Date()) {
   return parseSchedule(text, now).due
 }

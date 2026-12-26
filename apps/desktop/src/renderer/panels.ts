@@ -5,12 +5,13 @@ import { icon, pet } from './art'
 import { homePanel } from './home-panel'
 import { esc, btn, date } from './panel-elements'
 import { diarySummary } from './diary-summary'
-import { actionable, canSuggest, localDate, quickTimes } from '../main/reminders'
+import { dayKey, actionable, canSuggest, localDate, quickTimes } from '../main/reminders'
 type PanelState = Pairing & {
   ai: boolean
   serverNow: number
   reminderId: string
   week: boolean
+  selectedDay: string
   editing: string
   records: () => LocalState['memories']
 }
@@ -38,7 +39,7 @@ export function panelContent(tab: number, state: PanelState) {
       suggestion +
       `<div class="diary-head"><h2>${m ? '编辑这件事' : '有什么想记住的事？'}</h2><small class="local-tag">${icon('lock')}仅存本机</small></div><div class="notepaper">
       <textarea maxlength="200" aria-label="提醒内容" id="memory" placeholder="小雨下周三面试，前一天晚上八点提醒我">${esc(m?.text || '')}</textarea>
-      <div class="extract">${btn('parse', icon('clock') + '<span id="time-hint">本机提取时间</span>')}${ai ? btn('model', icon('spark') + '提取选中文字') : ''}<small>${ai ? '先选中，再授权' : '不会自动发送'}</small></div></div>
+      <div class="extract"><div id="date-options" hidden role="group" aria-label="为这一天选择提醒时刻"></div>${btn('parse', icon('clock') + '<span id="time-hint">本机提取时间</span>')}${ai ? btn('model', icon('spark') + '提取选中文字') : ''}<small>${ai ? '先选中，再授权' : '不会自动发送'}</small></div></div>
       <small id="candidate" role="status"></small>
       <div class="quick-times" role="group" aria-label="快捷选择时间">${quickTimes.map((label, i) => btn('quick:' + i, label, 'time-chip')).join('')}</div>
       <label class="due-line">提醒时间 <input id="due" type="datetime-local" value="${m ? localDate(new Date(m.due)) : ''}"></label>
@@ -51,6 +52,11 @@ export function panelContent(tab: number, state: PanelState) {
   function diary() {
     const list = records()
     const { history, events, days, stats } = diarySummary(local, week)
+    const selected = week && days.find((d) => d.key === state.selectedDay)
+    const fragments = selected ? events.filter((e) => dayKey(e.at) === selected.key) : events
+    const timeline = fragments
+      .map((e) => `<p class="entry">${date(e.at)}　${esc(e.text)}</p>`)
+      .join('')
     const { sent, received: got } = stats
     const stars = local.room ? dailyMoments(local.moments ?? [], state.serverNow, week) : []
     const upcoming = list.filter((m) => !m.done && m.due > Date.now()).length
@@ -75,10 +81,11 @@ export function panelContent(tab: number, state: PanelState) {
           ? `<div class="week-strip" role="list" aria-label="近七天的收发记录">${days
               .map((d) => {
                 const label = d.key + '：送出 ' + d.sent + '，收到 ' + d.received
-                return `<span role="listitem" aria-label="${label}" title="${label}" class="${d.sent + d.received ? 'active' : ''}">周${d.label}<b>${d.sent + d.received || '·'}</b></span>`
+                return `<span role="listitem"><button data-do="day:${d.key}" aria-label="${label}" aria-pressed="${!!selected && d.key === selected.key}" title="${label}" class="${d.sent + d.received ? 'active' : ''}">周${d.label}<b>${d.sent + d.received || '·'}</b></button></span>`
               })
               .join('')}</div>
- <div class="line-footer"><small>每天收到和送出的心意</small>${btn('postcard', icon('mail') + '制作明信片', 'time-chip')}</div>`
+ ${selected ? `<div class="day-replay"><b>${selected.key} · 小窝片段</b>${timeline || '<p>这一天没有收发记录。</p>'}</div>` : ''}
+ <div class="line-footer"><small>${selected ? '再点一次收起' : '一天一盏灯 · 点日期回看'}</small>${btn('postcard', icon('mail') + '制作明信片', 'time-chip')}</div>`
           : ''
       }
       ${bookmarks}
@@ -94,8 +101,8 @@ export function panelContent(tab: number, state: PanelState) {
         ${btn('edit:' + m.id, icon('edit') + '<span class="sr">编辑</span>') + btn('delete:' + m.id, icon('trash') + '<span class="sr">删除</span>')}</div>`,
         )
         .join('')}
-      ${events.length ? '<h2>小窝片段</h2>' : ''}
-      ${events.map((e) => `<p class="entry">${date(e.at)}　${esc(e.text)}</p>`).join('')}
+      ${!selected && events.length ? '<h2>小窝片段</h2>' : ''}
+      ${selected ? '' : timeline}
       ${history.length ? btn('export', '导出全部收发片段', 'time-chip') : ''}
       ${archive.length ? `<details><summary>其他配对与单人备忘 · 已暂停</summary>${archive.map((m) => `<div class="row"><span class="grow">${esc(m.text)}</span>${btn('purge:' + m.id, '删除')}</div>`).join('')}</details>` : ''}
       <p><small>仅汇总本机实际记录的互动，不读取其他应用。导出不含私人备忘。</small></p>`

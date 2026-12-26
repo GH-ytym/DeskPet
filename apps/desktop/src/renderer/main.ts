@@ -20,7 +20,7 @@ import type {
 } from '../../../../packages/protocol/messages'
 import { stageControls, practice, receive, clearGift } from './stage'
 import { icon, pet, potato } from './art'
-import { formChanged, propose, readForm, refreshTimeHint, restoreForm } from './care-form'
+import { formChanged, pickDate, propose, readForm, refreshTimeHint, restoreForm } from './care-form'
 import {
   actionable,
   canSuggest,
@@ -61,6 +61,7 @@ let code = '',
   nameDraft: string | undefined,
   keyboard = false,
   diaryDay = '',
+  selectedDay = '',
   editing = '',
   deadline = 0,
   toastTimer = 0,
@@ -214,10 +215,11 @@ function clearPairing() {
   code = request = notice = guest = checkWords = joinDraft = ''
   expires = 0
 }
-function open(n: number) {
+function open(n: number, day = '') {
   dismissCard()
   if (panel.hidden) resetPanel()
   panel.hidden = false
+  selectedDay = day
   tab = n
   confirmLeave = false
   render()
@@ -233,7 +235,7 @@ const records = () =>
 function render() {
   if (panel.hidden) return
   api.edit(keyboard || tab === 1 || tab === 3)
-  if (tab === 2) diaryDay = dayKey(Date.now())
+  if (tab === 0 || tab === 2) diaryDay = dayKey(Date.now())
   const markup = panelContent(tab, {
     failure,
     checkWords,
@@ -250,6 +252,7 @@ function render() {
     confirmLeave,
     editing,
     week,
+    selectedDay,
     reminderId,
     serverNow: clock.read(),
     records,
@@ -394,7 +397,19 @@ async function action(key: string) {
     case 'reset-ping':
       maxLatency = samples = 0
       return latencyLabel()
+    case 'day':
+      if (tab !== 2 || !week) return
+      selectedDay = selectedDay === arg ? '' : arg
+      return render()
+    case 'lamp':
+      if (!view || tab !== 0) return
+      week = true
+      return open(2, arg)
+    case 'week':
+      week = true
+      return open(2)
     case 'period':
+      selectedDay = ''
       week = !week
       return render()
     case 'timed':
@@ -502,6 +517,9 @@ async function action(key: string) {
     case 'edit':
       editing = arg
       return open(1)
+    case 'pick-date':
+      if (tab === 1) pickDate(arg, captureDraft)
+      return
     case 'quick': {
       const choice = quickTimes[Number(arg)]
       if (choice) setDue(inferDue(choice))
@@ -624,7 +642,7 @@ async function deliver(manual = false) {
     receive(g)
     tip(view.partner + ' 把大的一半留给了你' + (g.template === 'luck' ? ' ★' : ''))
     deadline = performance.now() + 9000
-    if (tab === 2) render()
+    if (tab === 0 || tab === 2) render()
   } finally {
     inboxBusy = false
     controls()
@@ -759,6 +777,7 @@ async function onMessage(msg: ServerMessage, receivedAt: number) {
       replaying = false
       await save()
       controls()
+      if (tab === 0 || tab === 2) render()
     }
     if (msg.error) tip(msg.error)
     return
@@ -876,6 +895,21 @@ async function start() {
       return
     }
     if (e.key === 'Tab') keyboard = true
+    const lamp = (e.target as HTMLElement).closest<HTMLButtonElement>('.lamp-row button')
+    if (lamp && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
+      e.preventDefault()
+      const lamps = Array.from(body.querySelectorAll<HTMLButtonElement>('.lamp-row button'))
+      const i = lamps.indexOf(lamp)
+      const next =
+        e.key === 'Home'
+          ? 0
+          : e.key === 'End'
+            ? lamps.length - 1
+            : (i + (e.key === 'ArrowLeft' ? -1 : 1) + lamps.length) % lamps.length
+      lamps.forEach((b, j) => (b.tabIndex = j === next ? 0 : -1))
+      lamps[next].focus()
+      return
+    }
     const next = tabDestination(e, tab)
     if (next === undefined) return
     e.preventDefault()
@@ -929,7 +963,8 @@ async function start() {
     if (
       tab === 0 &&
       !panel.hidden &&
-      body.querySelector<HTMLElement>('.hero')?.dataset.phase !== landscapePhase()
+      (body.querySelector<HTMLElement>('.hero')?.dataset.phase !== landscapePhase() ||
+        diaryDay !== dayKey(Date.now()))
     )
       render()
     if (tab === 2 && !panel.hidden && diaryDay !== dayKey(Date.now())) render()

@@ -2,6 +2,26 @@
 
 这套界面的起点不是一个聊天框，而是「我忙着的时候，也能把大的那半留给你」。首页只呈现与当前状态相符的动作。插画是界面背景；屏幕下沿的立体线团才是可以摸、拖、追球的共享角色。
 
+## 窗边小窝 · preview.4
+
+对照 [main 的 a2be2dc](https://github.com/GH-ytym/DeskPet/tree/a2be2dc)，重点看了 Cottage.vue 的植物、按天回忆和 App.vue 的快捷约定，以及仓库内的小屋、换装和快捷栏截图。两棵 Git 历史独立，原版是双猫、主动串门、消息中转；这里是一只共享小貂，服务端裁决球和宠物的位置。没有直接复制素材、合并协议或引入聊天、文件中转及自动外发。
+
+| 队友版 | 咫尺这版的选择 |
+| --- | --- |
+| 共同浇水、阳光、成长 | 直接从当前关系的本地七日收发生成灯光和植物，不增加任务或上传活动状态 |
+| 点窗台、按天回忆 | 点灯定位到当天，点日期切换或收起；底部保留大尺寸入口 |
+| 快捷约定预选日期 | 日期明确、时刻未写时提供两个可选时刻，未确认不入库，私人提醒不变成共同事项 |
+
+设计稿以 520 × 450 DIP 为基准，插画为 480 × 148。山谷、窗台和线团分层；书、花盆、帘子和灯串是矢量。灯带从 x=215 开始，每格 36，最后一格中心 x=449。前六天加今天，跨午夜按本地日历刷新。植物和灯只是近七天的映射，不是永久等级。按 [Windows 指南](windows-guide.md) 体验。
+
+### 可编辑稿的本地生成
+
+运行 `npm run design:window`（已安装的 Edge），在 `release/DeskPet-Window/` 获得两张屏幕的合版 PNG、SVG 和桌面开发插件。图中为示例状态，不是实测记录。文字、按钮、图标、前景和单独的角色贴图分别生成；不使用整屏截图作为可编辑稿。
+
+1. 在 Figma 桌面客户端打开有编辑权限的 Design 文件，进入 Plugins → Development → Import plugin from manifest，选择目录中的 `manifest.json`。开发插件仅用于本地，不发布。
+2. 运行「咫尺 · 窗边小窝」，会在空白区域新增两个 Frame，不覆盖已有画面。使用微软雅黑或 Noto Sans SC 等中文字体；插件不联网。如果客户端要求 Figma 签发的插件 ID，可用 New Plugin 新建一个 Design 空插件，保留它生成的 id，用本目录的 code.js 替换空插件入口。
+3. 不使用开发插件时，直接看 window.png 或拖入 window.svg。SVG 导入不保证文字可编辑，Figma 桌面运行效果需在客户端确认。
+
 ## 操作与反馈
 
 | 位置 | 规则 |
@@ -34,5 +54,5 @@ npm run design:board
 
 ## 开源实现参考
 
-- [Microsoft Fluent UI · Tab 样式](https://github.com/microsoft/fluentui/blob/2a7b620d972da33efc97f8f19030cb7d6e41910b/packages/react-components/react-tabs/library/src/components/Tab/useTabStyles.styles.ts)：将密度、选中指示和键盘焦点分开处理。小窝用背景与下划线标记选中，焦点另有描边，不靠颜色区分。
+- [Microsoft Fluent UI · Tab 样式](https://github.com/microsoft/fluentui/blob/2a7b620d972da33efc97f8f19030cb7d6e41910b/packages/react-components/react-tabs/library/src/components/Tab/useTabStyles.styles.ts)：将密度、选中指示和键盘焦点分开处理。小窝用深色实心底和反白图标标记选中，键盘焦点另有描边。
 - [Radix Primitives · Tabs](https://github.com/radix-ui/primitives/blob/98ec68bf18c56f80fe939db6ec394753a3c408b8/packages/react/tabs/src/tabs.tsx)：参考 tablist、tab、tabpanel 语义、方向键循环和单一 Tab 停靠点。用现有 TypeScript 与原生按钮实现，未搬入 React 运行时或第三方图形。

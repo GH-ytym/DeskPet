@@ -2,7 +2,7 @@
 
 两台电脑共同养一只叫「线团」的小貂。把球甩到另一块屏幕上，或轻点一次，把一根红薯的大半送过去。对方专注时，先把热气留在食盒里。
 
-Windows x64 双端 0.3.0-preview.3，Electron + TypeScript + Blender + Three.js + WebSocket + SQLite。**目前是可运行的开发版本，不是公网多租户服务。**
+Windows x64 双端 0.3.0-preview.4，Electron + TypeScript + Blender + Three.js + WebSocket + SQLite。**目前是可运行的开发版本，不是公网多租户服务。**
 
 [观看 30 秒本机双窗口实录](docs/demo/deskpet-30s.mp4) · [演示脚本](docs/demo.md)
 
@@ -12,13 +12,21 @@ Windows x64 测试包完整解压后：单机双开用 **Trial.cmd**；两台电
 
 [Windows 指南](docs/windows-guide.md) · [上版 RC2 基线](docs/release-check.md) · [双机验收表](docs/device-acceptance.md) · [加密中继部署](deploy/README.md)
 
+### 窗边小窝 · preview.4
+
+![窗边小窝 · 初见和七日灯设计稿](docs/screenshots/window-design.png)
+
+- 点窗边的小灯，回看那一天。七盏灯从左到右代表最近七天，最右边是今天。当天有本机收发记录就亮一盏，小苗随点亮的天数开花，不需要打卡。
+- 「关怀」写“明天去看展”，可以直接选当天的 09:00 或 20:00，核对后再确认保存。
+- [设计对照和 Figma 桌面插件使用方法](docs/interface.md) · [本版验证记录](docs/preview-4.md)
+
 ### 小窝的一天
 
-本机时间的晴日、晚霞和月光，会在小窝的同一座桥上交替出现。配对后可以直接从小窝分食、点心或传球。想把这一周留住，到 **生活手记 → 近七天 → 制作明信片**，先预览再保存。只有三项本地统计，不带昵称、备忘或星轨。
+本机时间的晴日、晚霞和月光，会在小窝的同一扇窗外交替出现。配对后可以直接从小窝分食、点心形或传球。想把这一周留住，到 **生活手记 → 近七天 → 制作明信片**，先预览再保存。只有三项本地统计，不带昵称、备忘或星轨。
 
-<img src="docs/screenshots/paired.png" alt="夜间小窝的三个互动入口" width="350"> <img src="docs/screenshots/postcard-preview.png" alt="七日明信片预览" width="350">
+<img src="docs/screenshots/paired.png" alt="窗边小窝的三个互动入口" width="350"> <img src="docs/screenshots/postcard-preview.png" alt="七日明信片预览" width="350">
 
-[界面设计与导出规范](docs/interface.md) · [本版交付检查](docs/preview-3.md) · [复现 30 秒演示](docs/demo.md)
+[界面设计与导出规范](docs/interface.md) · [上版交付检查](docs/preview-3.md) · [复现 30 秒演示](docs/demo.md)
 
 ### 刚好想你
 

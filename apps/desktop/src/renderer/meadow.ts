@@ -65,7 +65,7 @@ const paints = {
   },
 }
 
-function skyLights(phase: Phase, id: string) {
+function skyLights(phase: Phase, id: string, throughWindow: boolean) {
   const night = phase === 'night'
   const y = phase === 'dusk' ? 55 : 32
   const stars =
@@ -77,7 +77,7 @@ function skyLights(phase: Phase, id: string) {
       <path d="M268 31q0 4 3 4-3 0-3 4 0-4-3-4 3 0 3-4M416 21q0 5 4 5-4 0-4 5 0-5-4-5 4 0 4-5M446 9q0 4 3 4-3 0-3 4 0-4-3-4 3 0 3-4"/>
     </g>
   </g>`
-  return `${stars}<g transform="translate(291 ${y})">
+  return `${stars}<g transform="translate(${throughWindow ? 269 : 291} ${throughWindow ? Math.max(y, 46) : y})">
     <circle r="46" fill="url(#${id}-halo)" opacity=".5"/>
     ${
       night
@@ -140,7 +140,7 @@ function wildflowers(id: string) {
     .join('')
 }
 
-export function meadow(phase: Phase): string {
+export function meadow(phase: Phase, throughWindow = false): string {
   const c = paints[phase]
   const id = 'wr-hollow-' + phase
   return `<svg class="meadow" viewBox="0 0 480 148" preserveAspectRatio="none" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -181,7 +181,7 @@ export function meadow(phase: Phase): string {
       </g>
     </defs>
     <path d="M0 0h480v148H0Z" fill="url(#${id}-sky)"/>
-    ${skyLights(phase, id)}
+    ${skyLights(phase, id, throughWindow)}
     <g fill="${c.cloud}" opacity=".81">
       <path d="M203 57q4-6 16-5 3-10 17-8 11-18 28-4 8-1 13 7 14-3 18 3l16 2q-5 2-30 2l-47 2Z"/>
       <path d="M345 43q1-4 24-4 3-8 13-5 11-17 24-5 14-1 15 8 23 0 26 3l-35 2Z"/>
@@ -200,7 +200,7 @@ export function meadow(phase: Phase): string {
       <use href="#${id}-pine" transform="translate(407 103) scale(1.08)"/>
     </g>
     <path fill="${c.hill}" d="M0 109Q91 101 148 112T294 102Q352 92 410 110L480 148H0Z"/>
-    <path fill="url(#${id}-fog)" d="M0 0h480v140H0Z"/>
+    ${throughWindow ? '' : `<path fill="url(#${id}-fog)" d="M0 0h480v140H0Z"/>`}
     <path d="M0 117Q35 102 93 108T174 121Q221 128 269 108Q237 124 175 135L0 148Z" fill="${c.hill}"/>
     <path d="M0 117Q50 97 126 113Q47 106 0 122Z" fill="${c.field}"/>
     <path d="M278 107Q290 112 247 118C220 122 203 128 218 133Q229 139 163 148H87C136 135 201 141 199 133Q193 124 247 115Q282 111 273 107Z" fill="${c.brook}"/>
