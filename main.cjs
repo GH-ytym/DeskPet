@@ -246,6 +246,7 @@ ipcMain.handle("api", async ({ sender }, op, a, b) => {
       bar: [326, 201],
       arc: [310, 310],
       popup: [330, 442],
+      nest: [392, 510],
       full: [424, 604],
     };
     const [width, height] = (

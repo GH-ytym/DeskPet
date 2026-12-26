@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from "vue";
+import { computed, ref, watch, onBeforeUnmount } from "vue";
 const p = defineProps({
   pink: Boolean,
   coat: String,
@@ -8,6 +8,7 @@ const p = defineProps({
   carry: Boolean,
   guest: Boolean,
   motion: String,
+  watching: Boolean,
   mail: Boolean,
 });
 const hug = computed(() => ["hug", "hugSent"].includes(p.motion));
@@ -22,6 +23,7 @@ const joy = ref(false),
       ["发呆", "离开"].includes(p.state),
   );
 let timer;
+onBeforeUnmount(() => clearTimeout(timer));
 function pet() {
   joy.value = true;
   clearTimeout(timer);
@@ -53,37 +55,36 @@ function sprite(rows, mirror = false) {
   });
   return Object.entries(layers);
 }
+// Original side view, profile faces the portal. Back and paws have separate silhouettes.
 const profile = sprite([
-  "...........##......##",
-  "..........#ll#....#lc#",
-  "..........#lpl####lcc#",
-  ".........#lppclllcccc#",
-  "........#lcccccccsccc#",
-  ".......#lcccccccscccsc#",
-  "......#lcccscccccccccs#",
-  ".....#lcccccccccccccccs#",
-  ".....#ccccccccccccccscs#",
-  ".....#cc###ccccccccccss#",
-  "....#ccc#w#ccccccccsscs#",
-  "....#ccc###ccccccccccss#",
-  "...##wwc###cbbbcccccss#",
-  "...#wwwwwwccbbbcccccss#",
-  "....#wwwwwwcccccccsss#",
-  "....##wwwwwwcccsssss#",
-  "......##wwwwwsssss##",
-  "........##########",
+  ".......###........###",
+  ".......#ll##....##lc#",
+  ".......#lpp#####lccc#",
+  "......#llppclllccpss#",
+  ".....#lccpccccccppccs#",
+  "....#llcccccccccpccls#",
+  "...#lcccsccscccccccsss#",
+  "...#cccscsccccccccccss#",
+  "..#lwwwcccccccccccscss#",
+  "..#www####cccccccccsss#",
+  "..#www#w##ccccccccccss#",
+  ".##www####ccccccccccss#",
+  ".#wwww#dd#cbbbccccsss#",
+  "..#wwwwwwwcpppcccssss#",
+  "...#w#wwwwwwwwwssss##",
+  "....##wwwwwwwwsss##",
+  "......###########",
 ]);
 const flank = sprite([
-  ".......##############",
-  "......#scccccccsccscc##",
-  ".....#cccccccccssccsccl#",
-  "....#ccwwccccccccccccccl#",
-  "....#cwwwcccccccsccccccc#",
-  "....#swwwccccccscccccccs#",
-  "....#swwcccsssscccccccss#",
-  ".....#wwccs###sccccccss#",
-  ".....#wwcs#...#scccsss#",
-  ".....#####.....#######",
+  "........##############",
+  "......##lccscccscccllc##",
+  ".....#llcccscccsccccccsc#",
+  "....#lwwcccccccscccccccss#",
+  "....#cwwwwcccccccccccssss#",
+  "....#cwwwwwwwwcccccscssss#",
+  ".....#swwwwwwwwwwwcsssss#",
+  "......#wwww#######sssss#",
+  ".......####.......#####",
 ]);
 const direction = ref(0);
 watch(
@@ -105,26 +106,44 @@ watch(
   },
 );
 const pixel = {
+  loaf: sprite(
+    [
+      "..........######",
+      ".......###llcccc",
+      ".....##lccccccss",
+      "...##lcccccssccc",
+      "..#llccccssccccc",
+      ".#lccscccccccccc",
+      ".#lcccscccccwwww",
+      "#lcccccscwwwwwww",
+      "#ccsccsswwwwwwww",
+      "#cccsswwwwwwwwww",
+      ".#sswwwwwwwwwwww",
+      "..##ssssssssssss",
+      "....############",
+    ],
+    true,
+  ),
   face: sprite(
     [
-      ".....###",
-      "....#llc#",
-      "....#lccc#",
-      "....#cppcc######",
-      "....#cpbpcclllll",
-      "....#cpbpcccsccs",
-      "....#ccpccccsccs",
-      "...#lccccccccccc",
-      "...#lccccccccccc",
-      "..#lccsccccccccc",
-      "..#lcccscccccccc",
-      "..#ccccccccccccc",
-      "..#cccscccccccww",
-      "..#ccccccccccwww",
-      "..#sccbbbcccwwww",
-      "...#scbbbccwwwww",
-      "....#sscccwwwwww",
-      ".....##ssccwwwww",
+      "......###",
+      ".....#lll##",
+      ".....#lcccl#####",
+      "....#lcppccllllc",
+      "....#lppbpccsscc",
+      "....#cpppcccsccc",
+      "...#llcccccscclw",
+      "..#llccccccccclw",
+      "..#lcccccccccclw",
+      ".#lccsccccccclww",
+      ".#lcscccccccclww",
+      ".#lccccccccclwww",
+      ".#csccccccclwwww",
+      ".#ccsccccclwwwww",
+      "..#scppbcwwwwwww",
+      "..#sccppwwwwwwww",
+      "...##sswwwwwwwww",
+      ".....##sswwwwwww",
       ".......###ssssss",
       "..........######",
     ],
@@ -133,30 +152,32 @@ const pixel = {
   torso: sprite(
     [
       ".......#########",
-      "......#lccccccww",
-      "......#ccccccwww",
-      ".....#lcccccwwww",
-      ".....#ccsccwwwww",
-      ".....#csccwwwwww",
-      ".....#scccwwwwww",
-      ".....#swwwwwwwww",
-      ".....#wwwww#ssss",
+      "......#llcccccww",
+      ".....#lccccccwww",
+      ".....#cccsccwwww",
+      "....#lccscccwwww",
+      "....#lcccsccwwww",
+      "....#scsscccwwww",
+      "....#sccscccwwww",
+      ".....#ssswwwssss",
       "......##########",
     ],
     true,
   ),
   tail: sprite([
-    "......###",
-    ".....#llw#",
-    ".....#cww#",
-    ".....#ccc#",
-    "....#sccs#",
-    "...#lcss#",
-    "###cccs#",
-    "#ccsss#",
+    ".....####",
+    "....#wwwl#",
+    "....#wwwc#",
+    "....#sscc#",
+    ".....#lcs#",
+    ".....#ccs#",
+    "....#sscs#",
+    "####lccss#",
+    "#lcccsss#",
+    "#sssss##",
     "######",
   ]),
-  paw: sprite([".###.", "#www#", "#wpw#", ".###."]),
+  paw: sprite([".####.", "#wwww#", "#wwww#", "#wppw#", ".####."]),
   heart: sprite([
     "..####...####..",
     ".#llll#.#llrr#.",
@@ -184,15 +205,15 @@ const pixel = {
   ]),
 };
 const palette = computed(() => ({
-  "#": "#30233a",
+  "#": "#332137",
   c: p.coat || "#aba4f0",
   l: "color-mix(in srgb, " + (p.coat || "#aba4f0") + " 54%,white)",
   s: "color-mix(in srgb, " + (p.coat || "#aba4f0") + " 72%,#492745)",
-  p: "#ffc4a4",
+  p: "#ffb8a4",
   b: "#fc8387",
   w: "#fff3dd",
   r: "#fc4868",
-  d: "#ba3458",
+  d: "#aa4959",
 }));
 </script>
 <template>
@@ -201,6 +222,7 @@ const palette = computed(() => ({
     shape-rendering="crispEdges"
     @click="!motion && pet()"
     :class="{
+      watching,
       lying: motion === 'lie',
       happy,
       work,
@@ -216,6 +238,30 @@ const palette = computed(() => ({
     xmlns="http://www.w3.org/2000/svg"
   >
     <path fill="#251833" opacity=".23" d="M5 28h22v1h-2v1H7v-1H5z" />
+    <g class="stride" fill="#332137">
+      <g class="trail" transform="translate(22 10)">
+        <path v-for="[k, d] in pixel.tail" :fill="palette[k]" :d="d" />
+      </g>
+      <g transform="translate(3 17)">
+        <path v-for="[k, d] in flank" :fill="palette[k]" :d="d" />
+      </g>
+      <g class="runner">
+        <g transform="translate(0 4)">
+          <path v-for="[k, d] in profile" :fill="palette[k]" :d="d" />
+        </g>
+        <path
+          v-if="wear !== '无'"
+          :fill="wear === '围巾' ? '#e44c3a' : '#358585'"
+          d="M7 20h12v2H7z"
+        />
+        <path v-if="wear === '铃铛'" fill="#ffbd42" d="M7 21h3v3H7z" />
+      </g>
+      <g v-for="x in [6, 21]" :transform="'translate(' + x + ' 24)'">
+        <g :class="x === 6 ? 'fore' : 'hind'">
+          <path v-for="[k, d] in pixel.paw" :fill="palette[k]" :d="d" />
+        </g>
+      </g>
+    </g>
     <g
       v-if="direction >= 2 && direction <= 6"
       fill="#30233a"
@@ -223,12 +269,12 @@ const palette = computed(() => ({
     >
       <g class="turnSteps">
         <g v-if="direction === 2 || direction === 6">
-          <g transform="translate(22 15)">
+          <g transform="translate(21 15)">
             <g class="tail">
               <path v-for="[k, d] in pixel.tail" :fill="palette[k]" :d="d" />
             </g>
           </g>
-          <g transform="translate(1 18)">
+          <g transform="translate(1 17)">
             <path v-for="[k, d] in flank" :fill="palette[k]" :d="d" />
           </g>
           <g transform="translate(0 3)">
@@ -241,12 +287,12 @@ const palette = computed(() => ({
             d="M8 21h10v2H8z"
           />
           <path v-if="wear === '铃铛'" fill="#ffbd42" d="M7 22h3v3H7z" />
-          <g v-for="x in [6, 19]" :transform="'translate(' + x + ' 26)'">
+          <g v-for="x in [6, 19]" :transform="'translate(' + x + ' 24)'">
             <path v-for="[k, d] in pixel.paw" :fill="palette[k]" :d="d" />
           </g>
         </g>
         <g v-else>
-          <g transform="translate(1 19)">
+          <g transform="translate(1 18)">
             <path
               v-for="[k, d] in flank"
               :fill="k === 'w' ? palette.s : palette[k]"
@@ -262,10 +308,11 @@ const palette = computed(() => ({
           >
             <path
               v-for="[k, d] in pixel.face"
-              :fill="['p', 'b', 'w'].includes(k) ? palette.c : palette[k]"
+              :fill="['p', 'b', 'w', 'l'].includes(k) ? palette.c : palette[k]"
               :d="d"
             />
           </g>
+          <path :fill="palette.s" d="M11 6h2v4h-2zM15 5h2v7h-2zM19 6h2v4h-2z" />
           <path v-if="wear === '围巾'" fill="#ef5046" d="M8 21h16v2H8z" />
           <g
             :transform="
@@ -284,10 +331,17 @@ const palette = computed(() => ({
       fill="#30233a"
       :transform="direction === 7 ? 'translate(32 0) scale(-1 1)' : ''"
     >
-      <g transform="translate(22 18)">
+      <g transform="translate(21 16)">
         <g class="tail">
           <path v-for="[k, d] in pixel.tail" :fill="palette[k]" :d="d" />
         </g>
+      </g>
+      <g
+        v-if="sleep || motion === 'lie'"
+        class="loaf"
+        transform="translate(0 16)"
+      >
+        <path v-for="[k, d] in pixel.loaf" :fill="palette[k]" :d="d" />
       </g>
       <g class="chest" transform="translate(0 19)">
         <path v-for="[k, d] in pixel.torso" :fill="palette[k]" :d="d" />
@@ -297,21 +351,17 @@ const palette = computed(() => ({
           <path v-for="[k, d] in pixel.face" :fill="palette[k]" :d="d" />
         </g>
         <path
-          fill="#442453"
-          opacity=".15"
-          d="M24 8h3v2h1v2h1v5h-1v1h-1v1h-2v1H10v-1h12v-1h2v-2h1v-5h-1z"
-        />
-        <path
           fill="#fff"
-          opacity=".37"
-          d="M6 9h3v1H6zM5 10h2v1H5zM10 6h4v1h-4z"
+          opacity=".55"
+          d="M10 7h3v1h-3zM9 8h2v1H9zM4 13h1v2H4z"
         />
+        <path :fill="palette.s" d="M17 5h2v2h-1v1h-1zM13 5h2v3h-1V7h-1z" />
         <g class="features">
           <g v-if="!sleep && !happy && motion !== 'lie'" class="eyes">
-            <g v-for="x in [8, 21]" :transform="'translate(' + x + ' 12)'">
-              <path d="M0 0h3v4H0z" />
-              <path fill="white" d="M0 0h1v1H0z" />
-              <path fill="#91607a" d="M1 3h1v1H1z" />
+            <g v-for="x in [7, 20]" :transform="'translate(' + x + ' 12)'">
+              <path d="M1 -1h3v1h1v4H4v1H1V4H0V0h1z" />
+              <path fill="white" d="M1 0h2v2H1z" />
+              <path fill="#91607a" d="M1 3h3v1H1z" />
             </g>
           </g>
           <path
@@ -320,7 +370,7 @@ const palette = computed(() => ({
           />
           <path v-else d="M7 14h5v1H7zM20 14h5v1h-5z" />
           <path
-            d="M15 15h2v2h-2zM13 16h1v1h-1zM18 16h1v1h-1zM14 17h1v1h-1zM17 17h1v1h-1z"
+            d="M15 15h2v1h-2zM15.5 16h1v1h-1zM13 16h1v1h-1zM18 16h1v1h-1zM14 17h2v1h-2zM16 17h2v1h-2z"
           />
           <path d="M0 14h4v1H0zM1 17h4v1H1zM28 14h4v1h-4zM27 17h4v1h-4z" />
         </g>
@@ -405,7 +455,7 @@ const palette = computed(() => ({
           <path fill="#ec5559" d="M18 24h2v2h-2z" />
         </g>
       </Transition>
-      <g v-for="x in [7, 20]" :transform="'translate(' + x + ' 24)'">
+      <g v-for="x in [6, 20]" :transform="'translate(' + x + ' 24)'">
         <g class="paw" :class="{ right: x === 20 }">
           <path v-for="[k, d] in pixel.paw" :fill="palette[k]" :d="d" />
         </g>
@@ -870,6 +920,75 @@ svg {
     50% {
       transform: translateY(-1px) rotate(-6deg);
     }
+  }
+}
+.stride {
+  display: none;
+}
+.sleep :is(.chest, .collar) {
+  display: none;
+}
+.sleep .head {
+  translate: 0 5px;
+}
+.sleep .paw {
+  translate: 0 1px;
+}
+.sleep .tail {
+  animation: none;
+  transform: rotate(29deg);
+}
+.lying .loaf {
+  animation: loafSettle 3.8s steps(5) both;
+}
+@keyframes loafSettle {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  14%,
+  81% {
+    opacity: 1;
+  }
+}
+
+.watching:not(.work, .sleep, .happy) .head {
+  animation: noticeGuest 2.8s steps(5) both;
+}
+@keyframes noticeGuest {
+  0%,
+  38%,
+  100% {
+    transform: none;
+  }
+  52%,
+  82% {
+    transform: translate(-1px, 1px) rotate(-7deg);
+  }
+}
+.watching .features {
+  animation: glance 2.8s steps(2) both;
+}
+@keyframes glance {
+  0%,
+  36%,
+  100% {
+    translate: 0;
+  }
+  45%,
+  84% {
+    translate: -2px;
+  }
+}
+.happy:not(.hugging) .head {
+  animation: nuzzle 1.15s steps(8) both;
+}
+@keyframes nuzzle {
+  25% {
+    transform: translateY(1px) rotate(-7deg);
+  }
+  65% {
+    transform: translateY(1px) rotate(7deg);
   }
 }
 </style>

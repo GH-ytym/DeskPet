@@ -19,6 +19,16 @@ module.exports = async (a, b, app) => {
       a,
       "document.querySelectorAll('svg').length===1&&!document.body.innerText.trim()",
     );
+    // Two disposable real desktop targets for manual mouse and DPI checks.
+    if (process.argv.includes("--hands")) {
+      for (const [i, w] of [a, b].entries()) {
+        w.setPosition(460 + i * 430, 340);
+        w.showInactive();
+        await run(w, "c.mode.value='浏览'");
+      }
+      setTimeout(() => app.exit(0), 120000);
+      return;
+    }
     if (process.argv.includes("--companionship")) {
       for (const w of [a, b]) {
         w.showInactive();
@@ -323,6 +333,14 @@ module.exports = async (a, b, app) => {
       await wait(b, "c.paired.value&&c.other.value.available");
       const first = (await run(a, "return c.d.pet.id<c.d.partner.id")) ? a : b;
       const second = first === a ? b : a;
+      for (const key of ["allow", "share"]) {
+        await run(second, "c.d." + key + "=false");
+        await wait(first, "!c.other.value.available");
+        await run(first, "c.forceTimers()");
+        assert.equal(await run(first, "return c.away.value"), false);
+        await run(second, "c.d." + key + "=true");
+        await wait(first, "c.other.value.available");
+      }
       await run(first, "c.forceTimers()");
       await wait(second, "c.guest.value");
       await run(second, "c.d.quiet=true");
@@ -585,6 +603,13 @@ module.exports = async (a, b, app) => {
       );
       await menu(a, 4);
       await shot(a, "home");
+      assert.equal(a.getBounds().height, 510);
+      assert(
+        await run(
+          a,
+          "return !!document.querySelector('.room') && document.body.innerText.includes('猫窝')",
+        ),
+      );
       await click(a, ".tools button");
       await wait(b, "c.d.items.some(i=>i.kind==='water')");
       await click(a, ".tools button", 1);
@@ -652,6 +677,12 @@ module.exports = async (a, b, app) => {
       await shot(a, "dive");
       await pause(765);
       await shot(b, "emerge");
+      assert(
+        await run(
+          b,
+          "return getComputedStyle(document.querySelector('.visitorLane .stride')).display!=='none'||matchMedia('(prefers-reduced-motion: reduce)').matches",
+        ),
+      );
       await pause(1160);
       assert.deepEqual(await anchor(b), still);
       await shot(b, "visit");

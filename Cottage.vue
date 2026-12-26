@@ -89,95 +89,51 @@ const who = computed(() => p.d.partner?.name || "等你来");
       </button>
     </div>
     <div class="room">
-      <svg viewBox="0 0 388 287" class="decor" preserveAspectRatio="none">
+      <svg viewBox="0 0 360 188" class="decor">
         <defs>
-          <linearGradient id="plaster" x2="0" y2="1">
-            <stop stop-color="#f9dcb8" />
-            <stop offset="1" stop-color="#ffeecf" />
+          <linearGradient id="nest" x2="0" y2="1">
+            <stop stop-color="#ffe7be" />
+            <stop offset="1" stop-color="#ed9571" />
           </linearGradient>
-          <linearGradient id="sky" x2="0" y2="1">
-            <stop stop-color="#96c9d7" />
-            <stop offset="1" stop-color="#ffe7b6" />
-          </linearGradient>
-          <pattern
-            id="boards"
-            width="120"
-            height="36"
-            patternUnits="userSpaceOnUse"
-          >
-            <rect width="120" height="36" fill="#e8ae83" />
-            <path d="M0 1H120M0 19H120M21 1V19M79 19V36" stroke="#d89771" />
-          </pattern>
+          <radialGradient id="linen">
+            <stop stop-color="#fffbee" />
+            <stop offset="1" stop-color="#ffc791" />
+          </radialGradient>
         </defs>
-        <rect width="388" height="287" fill="url(#plaster)" />
-        <rect y="190" width="388" height="97" fill="url(#boards)" />
-        <path d="M0 187H388" stroke="#b37b5c" stroke-width="9" />
-        <rect
-          x="121"
-          y="21"
-          width="146"
-          height="122"
-          rx="38"
-          fill="url(#sky)"
-          stroke="#bc8454"
-          stroke-width="6"
-        />
-        <circle cx="218" cy="59" r="17" fill="#fff3bd" />
-        <path
-          d="M124 103Q164 55 211 105Q243 80 264 101L258 126H129Z"
-          fill="#84afa2"
+        <ellipse
+          cx="180"
+          cy="159"
+          rx="146"
+          ry="19"
+          fill="#9e5a5e"
+          opacity=".13"
         />
         <path
-          d="M126 110Q169 89 209 116Q244 93 262 109L254 133H134Z"
-          fill="#598c7b"
+          d="M30 111Q26 60 89 54Q180 35 271 54Q334 60 330 111L317 145Q308 173 180 173T43 145Z"
+          fill="url(#nest)"
+          stroke="#b06251"
+          stroke-width="3"
         />
-        <path d="M194 24V135M124 78H265" stroke="#fff6e2" stroke-width="5" />
-        <path
-          d="M109 16H151Q162 52 128 90L146 140H102Z M279 16H237Q226 52 260 90L242 140H286Z"
-          fill="#e99676"
+        <ellipse
+          cx="180"
+          cy="103"
+          rx="139"
+          ry="46"
+          fill="url(#linen)"
+          stroke="#e6916f"
+          stroke-width="3"
         />
         <path
-          d="M105 91L131 86M257 86L283 91"
-          stroke="#fff0b3"
-          stroke-width="6"
-        />
-        <rect x="100" y="132" width="188" height="10" rx="5" fill="#ad7251" />
-        <path
-          d="M0 14Q192 85 388 14"
+          d="M44 131 Q180 199 316 131"
+          stroke="#fff2c5"
+          stroke-dasharray="6 6"
+          stroke-width="3"
           fill="none"
-          stroke="#996351"
-          stroke-width="1.7"
         />
-        <circle
-          v-for="x in [18, 57, 96, 135, 174, 213, 252, 291, 330, 369]"
-          :cx="x"
-          :cy="20 + (142 * x * (388 - x)) / 150544"
-          r="5"
-          fill="#fff8b7"
-          stroke="#ddad63"
-        />
-        <ellipse
-          cx="194"
-          cy="229"
-          rx="156"
-          ry="47"
-          fill="#b47457"
-          opacity=".35"
-        />
-        <ellipse cx="194" cy="224" rx="154" ry="46" fill="#fdf0cc" />
-        <ellipse
-          cx="194"
-          cy="224"
-          rx="143"
-          ry="39"
-          stroke="#d88d70"
-          stroke-dasharray="5 5"
-          stroke-width="2"
-          fill="#f8d5b0"
-        />
+        <path fill="#f5a787" d="M177 28l-9-8a5 5 0 0 1 9-5a5 5 0 0 1 9 5z" />
         <g
           v-if="records.some((i) => i.kind === 'yarn')"
-          transform="translate(39 235)"
+          transform="translate(52 149)"
         >
           <path
             d="M0 1q-15 12-24 3t-12 3"
@@ -192,13 +148,6 @@ const who = computed(() => p.d.partner?.name || "等你来");
             stroke="#ffc4b2"
             stroke-width="3"
           />
-        </g>
-        <rect x="0" y="151" width="102" height="9" rx="4" fill="#ad7251" />
-        <rect x="287" y="151" width="101" height="9" rx="4" fill="#ad7251" />
-        <g transform="translate(309 114)">
-          <rect width="47" height="37" rx="4" fill="#aa7258" />
-          <rect x="4" y="6" width="39" height="25" rx="3" fill="#df9e77" />
-          <path d="M23 15v6" stroke="#fff0be" stroke-width="7" />
         </g>
       </svg>
       <button class="plant" title="共同植物" @click="open('窗台')">
@@ -228,7 +177,6 @@ const who = computed(() => p.d.partner?.name || "等你来");
       <button class="frame" title="更换合照" @click="open('相框')">
         <img v-if="photo" :src="source(photo.file)" /><span v-else>＋</span>
       </button>
-      <button class="box" title="物品与留言" @click="open('收藏')"></button>
       <button title="给我的猫换装" class="mineCat" @click="open('换装')">
         <Cat v-bind="d.pet" :state="state" /><span>{{ d.pet.name }} ✎</span>
       </button>
@@ -254,7 +202,7 @@ const who = computed(() => p.d.partner?.name || "等你来");
       <b :key="last?.id">{{ last ? last.label : "共同收藏" }}</b><span>›</span>
     </button>
     <button class="shelf" @click="emit('navigate', '回顾')">
-      <b>小屋回忆</b><span>›</span>
+      <b>猫窝回忆</b><span>›</span>
     </button>
     <Transition name="shade"
       ><div class="shade" v-if="panel" @click.self="panel = ''">
@@ -377,7 +325,9 @@ const who = computed(() => p.d.partner?.name || "等你来");
 }
 .room {
   position: relative;
-  aspect-ratio: 388/287;
+  aspect-ratio: 360/188;
+  background:
+    radial-gradient(ellipse at 50% 90%, #ffe9d3, transparent 69%), #fff8ed;
   border-radius: 21px;
   overflow: hidden;
   flex-shrink: 0;
@@ -398,27 +348,25 @@ const who = computed(() => p.d.partner?.name || "等你来");
   transform: translateY(-4px);
 }
 .room .plant {
-  width: 18%;
-  bottom: 46%;
-  left: 4%;
-}
-.room .box {
-  width: 16%;
-  height: 16%;
-  top: 39%;
-  right: 6%;
+  width: 10%;
+  top: 12%;
+  left: 3%;
 }
 .room .frame {
-  right: 6%;
-  top: 16%;
-  width: 15%;
-  height: 21%;
-  border: 5px solid #9d6249;
-  box-shadow: 0 2px 0 #995937;
-  background: linear-gradient(#a5d6ce, #fff2bd);
-  border-radius: 4px;
-  color: #704734;
-  font-size: 24px;
+  right: 4%;
+  top: 10%;
+  width: 11%;
+  aspect-ratio: 1;
+  background: #fff;
+  border: 3px solid white;
+  box-shadow: 0 2px 6px #91524735;
+  color: #945f48;
+  rotate: 7deg;
+  border-radius: 7px;
+}
+.room .frame span {
+  padding: 0;
+  font-size: 19px;
 }
 .frame img {
   height: 100%;
@@ -429,18 +377,22 @@ const who = computed(() => p.d.partner?.name || "等你来");
 }
 .room .mineCat,
 .room .theirCat {
-  bottom: 7%;
+  bottom: 18%;
   width: 30%;
-  left: 18%;
+  left: 19%;
   line-height: 1;
 }
 .room .theirCat {
-  left: 52%;
+  left: 51%;
 }
 .room span {
   display: inline-block;
   background: #fff8e2c9;
-  padding: 4px 9px;
+  padding: 3px 7px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
   border-radius: 12px;
   max-width: 100%;
 }

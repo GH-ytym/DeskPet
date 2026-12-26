@@ -117,7 +117,8 @@ let resizeTimer, receiptTimer;
 const bare = computed(
   () => mini.value && !arc.value && !chat.value && !popup.value,
 );
-const quickTools = ref(false);
+const quickTools = ref(false),
+  holding = ref(false);
 let hoverTimer, pressTimer;
 const reading = computed(() =>
   mini.value ? chat.value && expanded.value : tab.value === "聊天",
@@ -139,12 +140,19 @@ function leaveTools() {
   hoverTimer = setTimeout(() => (quickTools.value = false), 220);
 }
 function hideTools() {
+  // Expanding the transparent window can swallow the end of a long press.
+  if (grab?.held) cancelGrab();
   clearTimeout(hoverTimer);
   quickTools.value = false;
 }
 
 const showHint = computed(() => bare.value && !!notice.value);
-const company = computed(() => !busy.value && (guest.value || parcel.value));
+const company = computed(
+  () =>
+    !busy.value &&
+    (parcel.value ||
+      (guest.value && !working(state.value) && state.value !== "游戏")),
+);
 function resize(mode, delay = 0) {
   clearTimeout(resizeTimer);
   exiting.value = false;
@@ -308,6 +316,7 @@ let lastTap = 0;
 function begin(e) {
   if (e.button !== 0) return;
   hideTools();
+  holding.value = true;
   grab = {
     x: e.clientX,
     y: e.clientY,
@@ -384,12 +393,14 @@ function land() {
     else touch();
   }
   grab = null;
+  holding.value = false;
 }
 function cancelGrab() {
   clearTimeout(pressTimer);
   if (grab?.wool && motion.value === "yarn") animate("", 1);
   if (grab?.moved && motion.value === "dragging") animate("land", 480);
   grab = null;
+  holding.value = false;
 }
 setInterval(async () => {
   if (
@@ -412,7 +423,7 @@ setInterval(async () => {
 }, 45);
 const shortcuts = computed(() => [
   ...pages.slice(0, 4),
-  ["主页", "小屋", "M3 11L12 3L21 11V21H15V14H9V21H3Z"],
+  ["主页", "猫窝", "M3 11L12 3L21 11V21H15V14H9V21H3Z"],
 ]);
 function point(i) {
   const a = (i * Math.PI) / 8;
@@ -665,7 +676,7 @@ const pages = [
   ],
   ["陪伴", "双人互动", "M12 21 3 12C-2 4 8 0 12 7C16 0 26 4 21 12Z"],
   ["备忘", "我们的约定", "M5 4h14v17H5z M9 3h6v3H9z M8 13l3 3 5-6"],
-  ["回顾", "小屋回忆", "M3 6h18v15H3zM7 3v5M17 3v5M3 11h18M8 16h3"],
+  ["回顾", "猫窝回忆", "M3 6h18v15H3zM7 3v5M17 3v5M3 11h18M8 16h3"],
   [
     "配对",
     "配对与设置",
@@ -734,7 +745,15 @@ function size(v, keepNotice = false) {
     arc.value = chat.value = exiting.value = false;
     popup.value = "";
     mini.value = v;
-    resize(v ? (showHint.value ? "hint" : true) : "full");
+    resize(
+      v
+        ? showHint.value
+          ? "hint"
+          : true
+        : tab.value === "主页"
+          ? "nest"
+          : "full",
+    );
   };
   hideTools();
   if (v && !keepNotice) notice.value = "";
@@ -772,8 +791,10 @@ watch([extraSpace, sideWidth], ([hint, width], [oldHint, oldWidth]) => {
 });
 function show(x) {
   notice.value = "";
-  if (mini.value) size(false);
+  const wasNest = tab.value === "主页";
   tab.value = x;
+  if (mini.value) size(false);
+  else if (wasNest !== (x === "主页")) resize(x === "主页" ? "nest" : "full");
   if (x === "聊天") parcel.value = false;
   if (x === "聊天")
     nextTick(() => {
@@ -1030,7 +1051,7 @@ function connect() {
         }
         d.items.push(it);
         if (it.op === "house") {
-          log(it.label || "小屋有新变化");
+          log(it.label || "猫窝有新变化");
           if (
             !busy.value &&
             ["match", "note", "gift", "photo"].includes(it.kind)
@@ -1474,6 +1495,8 @@ const visitReady = computed(
   () =>
     online.value &&
     d.visits &&
+    d.share &&
+    d.allow &&
     d.lively &&
     visible.value &&
     bare.value &&
@@ -1529,13 +1552,19 @@ const playable = computed(
 );
 const joint = ["highfive", "yarn", "stars"];
 // Coalesce a mailbox replay before showing a single, optional response.
-watch([incoming, canReceive, motion], () => {
+watch([incoming, canReceive, motion, holding], () => {
   clearTimeout(batchTimer);
   if (!canReceive.value && replyKind.value) {
     if (motion.value === gestures[replyKind.value].motion) animate("", 1);
     clearReply();
   }
-  if (!incoming.value.length || !canReceive.value || motion.value) return;
+  if (
+    holding.value ||
+    !incoming.value.length ||
+    !canReceive.value ||
+    motion.value
+  )
+    return;
   batchTimer = setTimeout(() => {
     if (grab || !canReceive.value || motion.value) return;
     const batch = incoming.value;
@@ -1999,7 +2028,7 @@ onMounted(async () => {
         >
           <svg viewBox="0 0 24 24"><path :d="path" /></svg
           >{{
-            { 主页: "小屋", 递送: "递送", 陪伴: "互动", 备忘: "约定" }[k] || k
+            { 主页: "猫窝", 递送: "递送", 陪伴: "互动", 备忘: "约定" }[k] || k
           }}
         </button>
         <div class="moves">
@@ -2015,7 +2044,7 @@ onMounted(async () => {
           <b>{{ pages.find((x) => x[0] === popup)?.[1] }}</b><button
             @click="show('主页')"
           >
-            小屋 ↗
+            猫窝 ↗
           </button>
         </div>
         <template v-if="popup === '递送'">
@@ -2197,7 +2226,7 @@ onMounted(async () => {
           <b class="contact"
             ><i :class="{ live: online }"></i>{{ d.room ? peer : "隔壁" }}</b
           ><span v-if="!online">{{ status }}</span>
-          <button @click="show('主页')">小屋</button>
+          <button @click="show('主页')">猫窝</button>
         </div>
         <div v-if="expanded" ref="thread" class="thread">
           <p v-if="!d.room">
@@ -2308,6 +2337,7 @@ onMounted(async () => {
         @mouseenter="approach"
         @mouseleave="hover = false"
         @pointercancel="cancelGrab"
+        @lostpointercapture.self="cancelGrab"
         @contextmenu.prevent="api('menu')"
       >
         <div class="friends" :class="{ listening: portal }">
@@ -2393,6 +2423,7 @@ onMounted(async () => {
             <div v-if="!away" class="lane homeLane">
               <Cat
                 class="resident"
+                :watching="company"
                 :motion="motion"
                 :class="[
                   motion,
@@ -2434,7 +2465,7 @@ onMounted(async () => {
           :class="{ active: k === tab || (k === '聊天' && tab === '递送') }"
           @click="show(k)"
         >
-          {{ k === "备忘" ? "约定" : k === "主页" ? "小屋" : k }}
+          {{ k === "备忘" ? "约定" : k === "主页" ? "猫窝" : k }}
         </button>
       </nav>
       <header>
@@ -2447,7 +2478,7 @@ onMounted(async () => {
           ‹
         </button>
         <strong>{{
-          tab === "主页" ? "我们的小屋" : pages.find((x) => x[0] === tab)?.[1]
+          tab === "主页" ? "我们的猫窝" : pages.find((x) => x[0] === tab)?.[1]
         }}</strong>
         <span
           v-if="notice"
