@@ -4,9 +4,9 @@
 
 Windows x64 · 0.3.0-rc.3 · Electron + TypeScript + Blender + Three.js + WebSocket + SQLite。双人试用候选版，暂未完成两台独立电脑验收。
 
-[看一分钟完整演示](docs/demo/deskpet-tour.mp4) · [看 30 秒双窗互动](docs/demo/deskpet-30s.mp4) · [本版交付与验证](docs/rc-3.md)
+[桌宠与关怀 Agent 演示](docs/demo/deskpet-story.mp4) · [看 30 秒双窗互动](docs/demo/deskpet-30s.mp4) · [本版交付与验证](docs/rc-3.md)
 
-[![窗边小窝 · 初见与七日灯设计稿](docs/screenshots/window-design.png)](docs/demo/deskpet-tour.mp4)
+[![窗边小窝 · 初见与七日灯设计稿](docs/screenshots/window-design.png)](docs/demo/deskpet-story.mp4)
 
 ## 直接体验
 
@@ -101,6 +101,8 @@ npm run dev:pair
 | `node tests/care-local.smoke.mjs` | 可选：用已安装的 Ollama qwen2.5:7b 测真实桌面选区、候选与保存 |
 | `npm run test:care-live` | 仅在明确配置模型后运行，发送三条合成备忘给该模型 |
 | `npm run demo:record` | 在独立档案运行本机双窗口并录制 30 秒 MP4，追加 `-- --tour` 另导出完整短片，需要 FFmpeg |
+| `node scripts/capture-demo.mjs --story` | [录制关怀 Agent 实例](docs/demo.md)，需 PACKAGED=1、打包版、FFmpeg、已安装的 Ollama 与 qwen2.5:7b |
+| `python scripts/delivery/assemble.py` | 从干净的已提交版本及同版 ZIP 生成[团队离线体验手册](docs/demo.md)，Python 3.11+ |
 | `npm run test:starter` | 需先 package:win，验证无参数图形启动、失败重试、双窗与模拟网卡回环 |
 | `npm run test:portable -- <ZIP路径>` | 验证本机可信 ZIP 校验值、解压、真实 Trial.cmd 启动和分步退出 |
 | `npm run archive:win` | 打包后按清单生成 ZIP 和 SHA-256，并回读验证 |

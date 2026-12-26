@@ -2,65 +2,18 @@
 // Use freshly generated data and the app's normal selection, extraction and save paths.
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
-import { spawn } from 'node:child_process'
 import { createServer } from 'node:net'
 import { mkdtempSync, mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { setTimeout as sleep } from 'node:timers/promises'
 import { _electron as electron } from 'playwright-core'
+import { demoEnvironment, startDemoModel } from '../scripts/local-demo-model.mjs'
 
 mkdirSync('.data', { recursive: true })
 const profile = mkdtempSync(resolve('.data/care-local-'))
 const host = '127.0.0.1'
-const reserve = createServer().listen(0, host)
-await once(reserve, 'listening')
-const address = host + ':' + reserve.address().port
-reserve.close()
-await once(reserve, 'close')
-const origin = 'http://' + address
-const model = 'qwen2.5:7b'
-const env = { ...process.env }
-for (const k of Object.keys(env)) {
-  if (/^(?:CARE_|DESKPET_|OLLAMA_HOST|ELECTRON_RUN_AS_NODE|NODE_OPTIONS)/i.test(k)) delete env[k]
-}
-const ollama = spawn('ollama', ['serve'], {
-  env: { ...env, OLLAMA_HOST: address, OLLAMA_NO_CLOUD: '1' },
-  stdio: 'ignore',
-  windowsHide: true,
-})
-let app,
-  loaded = false,
-  offline
-const alive = () => ollama.exitCode === null && ollama.signalCode === null
-async function keep(keep_alive) {
-  const r = await fetch(origin + '/api/generate', {
-    method: 'POST',
-    body: JSON.stringify({ model, keep_alive }),
-    signal: AbortSignal.timeout(60000),
-  })
-  assert.ok(r.ok, 'Could not load the preinstalled local model')
-  await r.text()
-}
+const model = await startDemoModel()
+let app, offline
 try {
-  await once(ollama, 'spawn')
-  const until = Date.now() + 16000
-  let models
-  while (alive() && Date.now() < until) {
-    await sleep(300)
-    try {
-      const r = await fetch(origin + '/api/tags', { signal: AbortSignal.timeout(1200) })
-      if (r.ok) {
-        models = (await r.json()).models
-        break
-      }
-    } catch {}
-  }
-  assert.ok(
-    alive() && models?.some((m) => m.name === model),
-    'Local qwen2.5:7b is required; no downloads performed',
-  )
-  await keep('3m')
-  loaded = true
   offline = createServer((socket) => socket.destroy()).listen(0, host)
   await once(offline, 'listening')
   const packaged = process.env.PACKAGED === '1'
@@ -68,12 +21,10 @@ try {
     executablePath: packaged ? resolve('release/DeskPet/DeskPet.exe') : undefined,
     args: packaged ? [] : ['.'],
     env: {
-      ...env,
+      ...demoEnvironment(),
+      ...model.env,
       DESKPET_SERVER: 'ws://' + host + ':' + offline.address().port + '/world',
       DESKPET_DATA: profile,
-      CARE_MODEL: model,
-      CARE_API_KEY: 'local-test-only',
-      CARE_BASE_URL: origin + '/v1',
     },
     timeout: 18000,
   })
@@ -131,12 +82,14 @@ try {
   console.log(
     'PASS',
     packaged ? 'packaged' : 'dist',
-    model,
+    model.env.CARE_MODEL,
     elapsed + 'ms: selected text → local model → Tuesday 20:00 → explicit save; no outgoing gift',
   )
 } finally {
-  if (app) await app.close().catch(() => app.process().kill())
-  offline?.close()
-  if (loaded && alive()) await keep(0).catch(() => {})
-  if (alive()) ollama.kill()
+  try {
+    if (app) await app.close().catch(() => app.process().kill())
+  } finally {
+    offline?.close()
+    await model.close()
+  }
 }

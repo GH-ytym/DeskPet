@@ -1,6 +1,29 @@
 # 咫尺 · 演示
 
-[一分钟完整版](demo/deskpet-tour.mp4) · [30 秒双窗版](demo/deskpet-30s.mp4)
+[桌宠与关怀 Agent](demo/deskpet-story.mp4) · [一分钟版](demo/deskpet-tour.mp4) · [30 秒双窗版](demo/deskpet-30s.mp4)
+
+## RC3 · 桌宠与关怀 Agent
+
+这段视频使用 Windows 打包版的两个测试窗口。约 0–20 秒展示抚摸、拎起与扑蝶；20–50 秒传球、专注收件和碰爪；50–66 秒是同次录制的四张关怀步骤截图；66–82 秒是星结好运、反向传球和空窝送食盒的连续双窗片段。结尾展示明信片、启动器和未生成邀请码的配对页。不是双机同框录像。
+
+演示脚本在小雨的窗口选中「阿禾下周三面试，前一天晚上八点提醒我」，对原生确认框只接受与这段合成输入完全匹配的提示。通过真实 IPC 请求本机 Ollama，由 Qwen2.5 7B 摘录候选、本机规则核验日期。为演示到期流程，脚本在表单中将提醒改到当天接下来的整分钟，保留事件日，勾选伙伴关怀并保存。实际等待后点击建议；剪辑省略等待，不改时钟或数据库。确认前检查没有发件，确认后检查阿禾只收到星结礼物、档案没有测试备忘原文。
+
+```powershell
+# 使用下文的 FFmpeg 配置；要求本机已有 Ollama 与 qwen2.5:7b，不会下载权重
+npm run package:win
+$env:PACKAGED='1'
+node scripts/capture-demo.mjs --story
+```
+
+使用独立 Ollama 回环端口，禁用云端，结束后关闭这次启动的实例。请在本地时间 08:00–21:55 之间开始，留出预热、录制和到期时间。主屏可用区域至少 1120 × 680，缩放 100%。如模型不可用、候选不可靠、没有到期或投递错误，录制失败，不使用预设结果代替。输出 `release/DeskPet-story.mp4`。已有完整的本次采集目录时，可用 `node scripts/render-story.mjs .data/demo-实际编号` 重新剪辑，不引用旧版视频。
+
+## 团队离线体验手册
+
+在干净的 `feature/mj` 已提交版本上，准备同一版 `release/DeskPet.manifest.json`、仓库外同级目录的 `DeskPet-版本-Windows-x64.zip` 与 `.zip.sha256`，以及用 `npm run design:window` 生成的 `release/DeskPet-Window/` 内七个文件（直接压成 `DeskPet-版本-design.zip`，不套目录）。用 Python 3.11+ 运行 `python scripts/delivery/assemble.py`。工具逐项核对 Windows 清单、包内说明、设计预览与源码快照，不覆盖已有交付目录。
+
+复制整个 `DeskPet-delivery-版本` 文件夹给队友，双击其中的 `START-HERE.html`。页面使用相对路径，本地播放，切勿只复制 HTML。先校验文件，再分别复制 `review/` 的两份空表做私网和 WSS 实测。校验清单是交付时的文件快照，不是签名或双机通过证明。
+
+## RC2 · 一分钟版
 
 完整版来自 Windows 目录版 0.3.0-rc.2，时长 59 秒。使用两个本机测试档案。片头是小窝截图；第 3 秒起为连续轻抚、拎起放下、转圈和扑蝶的桌角实录；第 20 秒起为下面的双窗段落；最后 9 秒展示该档案中实际填写提醒、打开七日明信片的两幅界面截图，以及独立启动器首页。无声、无外部素材。所有输入使用 Playwright 自动操作，只采集本次运行的应用窗口。
 

@@ -9,8 +9,15 @@ import { createServer } from 'node:net'
 import assert from 'node:assert/strict'
 import { renderDemo } from './render-demo.mjs'
 import { filmPlay, filmJournal, renderTour } from './demo-tour.mjs'
+import { prepareCare, filmReturn } from './film-care.mjs'
+import { demoEnvironment, startDemoModel } from './local-demo-model.mjs'
+import { renderStory } from './render-story.mjs'
 
-const tour = process.argv.includes('--tour')
+const story = process.argv.includes('--story')
+const tour = story || process.argv.includes('--tour')
+if (story && process.env.PACKAGED !== '1') throw Error('关怀实录需要设置 PACKAGED=1 并使用打包版')
+if (story && (new Date().getHours() < 8 || new Date().getHours() >= 22))
+  throw Error('请在 08:00–21:58 间录制，不绕过关怀静默时段。')
 
 mkdirSync('.data', { recursive: true })
 const dir = mkdtempSync(resolve('.data/demo-'))
@@ -21,21 +28,20 @@ const port = listener.address().port
 listener.close()
 await once(listener, 'close')
 const env = {
-  ...process.env,
+  ...demoEnvironment(),
   DESKPET_SERVER: 'ws://127.0.0.1:' + port + '/world',
   HOST: '127.0.0.1',
   PORT: String(port),
   DATA_DIR: dir,
   DESKPET_DATA: dir,
 }
-for (const k of ['ELECTRON_RUN_AS_NODE', 'CARE_MODEL', 'CARE_BASE_URL', 'CARE_API_KEY'])
-  delete env[k]
 const source = process.env.PACKAGED !== '1'
 const server = fork(source ? 'dist/server.cjs' : 'release/DeskPet/server.cjs', [], {
   env,
   windowsHide: true,
 })
 const apps = []
+let model
 const errors = []
 async function seat(id) {
   const app = await electron.launch({
@@ -46,7 +52,7 @@ async function seat(id) {
       '--position=' + id,
       '--force-device-scale-factor=1',
     ],
-    env,
+    env: model && id === 'a' ? { ...env, ...model.env } : env,
     timeout: 18000,
   })
   apps.push(app)
@@ -82,6 +88,7 @@ try {
     sleep(8000, [false], { ref: false }),
   ])
   assert.equal(ok, 'ready')
+  if (story) model = await startDemoModel()
   if (tour && !source) {
     // Capture just the landing screen. Use a separate launcher profile so an
     // existing real session can never be focused or recorded.
@@ -106,6 +113,17 @@ try {
     b = await seat('b')
   await press(a, 'pair')
   await press(b, 'pair')
+  if (story) {
+    for (const [index, p] of [a, b].entries()) {
+      await p.locator('#join').waitFor()
+      assert.equal(await p.locator('.code, .check-words').count(), 0)
+      await p.mouse.move(1, 1)
+      await p.screenshot({
+        path: join(dir, index ? 'pair-b.png' : 'pair-a.png'),
+        omitBackground: true,
+      })
+    }
+  }
   await press(a, 'invite')
   await b.fill('#join', await a.textContent('.code'))
   await press(b, 'join')
@@ -185,6 +203,39 @@ try {
       ),
     ),
   )
+  if (story) {
+    const prepared = await prepareCare(a, b, dir)
+    await Promise.all(
+      apps.map((app, i) => app.evaluate(subscribe, { folder: dir, side: i ? 's' : 'r' })),
+    )
+    await sleep(500)
+    record.story = await filmReturn(a, b, prepared)
+    await Promise.all(
+      apps.map((app, i) =>
+        app.evaluate(
+          async ({ BrowserWindow }, { folder, side }) => {
+            const win = BrowserWindow.getAllWindows()[0]
+            const { width, height } = win.getContentBounds()
+            // An empty nest may be static for the last four seconds. Take
+            // one final real sample even when Chromium has not repainted it.
+            win.webContents.endFrameSubscription()
+            const img = await win.webContents.capturePage({
+              x: 0,
+              y: height - 250,
+              width,
+              height: 250,
+            })
+            if (img.isEmpty()) throw Error('无法采集最后一帧')
+            process
+              .getBuiltinModule('fs')
+              .writeFileSync(folder + '/' + side + '-' + Date.now() + '.png', img.toPNG())
+          },
+          { folder: dir, side: i ? 's' : 'r' },
+        ),
+      ),
+    )
+    await a.click('#reveal')
+  }
   if (tour) await filmJournal(a, dir)
   assert.deepEqual(errors, [])
   console.log('Recorded events (ms):', record)
@@ -192,6 +243,10 @@ try {
 } finally {
   for (const app of apps) await app.close().catch(() => app.process().kill())
   if (server.connected) server.disconnect()
+  await model?.close()
 }
-renderDemo(dir)
-if (tour) renderTour(dir)
+if (story) renderStory(dir)
+else {
+  renderDemo(dir)
+  if (tour) renderTour(dir)
+}

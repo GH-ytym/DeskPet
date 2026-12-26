@@ -100,7 +100,7 @@ export async function filmJournal(page, dir) {
 }
 // Build a single continuous 30 fps edit. Reuse the previous capture on frames
 // where Electron didn't repaint. All times below are from the same session.
-function backdrop(title, note, panel = '') {
+export function backdrop(title, note, panel = '') {
   const heading = panel ? 346 : 173
   return new Resvg(`<svg width="1280" height="720" xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei" fill="#193f36">
   <rect width="1280" height="720" fill="#f7f8f4"/>
@@ -115,7 +115,7 @@ function backdrop(title, note, panel = '') {
     .render()
     .asPng()
 }
-export function renderTour(dir) {
+export function renderTour(dir, outputDir = 'release') {
   const { play } = JSON.parse(readFileSync(join(dir, 'timeline.json')))
   const sources = readdirSync(dir)
     .filter((name) => /^p-\d{13}\.png$/.test(name))
@@ -154,7 +154,7 @@ export function renderTour(dir) {
     linkSync(join(dir, sources[cursor]), file('p' + num))
     linkSync(file('text' + cues.findLastIndex(([at]) => at <= t)), file('t' + num))
   }
-  const output = resolve('release/DeskPet-tour.mp4')
+  const output = resolve(outputDir, 'DeskPet-tour.mp4')
   const still = (name) => [
     '-loop',
     '1',
@@ -183,7 +183,7 @@ export function renderTour(dir) {
       '-i',
       file('p%04d'),
       '-i',
-      resolve('release/DeskPet-demo.mp4'),
+      resolve(outputDir, 'DeskPet-demo.mp4'),
       ...still('care'),
       ...still('postcard'),
       ...(starter ? still('starter') : []),

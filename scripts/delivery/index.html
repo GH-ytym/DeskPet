@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; img-src 'self' file:; media-src 'self' file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'"
+    />
+    <title>咫尺 · 团队体验手册</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        max-width: 1080px;
+        margin: auto;
+        padding: 0 5vw 40px;
+        background: #fffefa;
+        color: #253f36;
+        font:
+          15px/1.7 'Microsoft YaHei UI',
+          sans-serif;
+      }
+      header,
+      footer,
+      nav,
+      .links {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px 20px;
+      }
+      header,
+      footer {
+        justify-content: space-between;
+        padding: 20px 0;
+      }
+      header {
+        border-bottom: 1px solid #dce4de;
+      }
+      header b {
+        font-size: 23px;
+      }
+      small {
+        font:
+          600 11px 'Segoe UI',
+          sans-serif;
+        letter-spacing: 2px;
+      }
+      a,
+      button {
+        color: #186552;
+        font: inherit;
+        text-underline-offset: 4px;
+      }
+      a:focus-visible,
+      button:focus-visible {
+        outline: 2px solid #186552;
+        outline-offset: 4px;
+      }
+      .start {
+        display: flex;
+        gap: 24px;
+        margin: 36px 0 22px;
+        align-items: center;
+        justify-content: space-between;
+      }
+      h1,
+      h2,
+      p {
+        margin: 0;
+      }
+      h1 {
+        font-size: clamp(24px, 3vw, 34px);
+        letter-spacing: 1px;
+      }
+      p,
+      header span,
+      footer {
+        color: #5d6d65;
+      }
+      .download {
+        background: #186552;
+        color: white;
+        border-radius: 10px;
+        padding: 11px 20px;
+        flex: none;
+        text-decoration: none;
+      }
+      .download:hover {
+        background: #337861;
+      }
+      video {
+        width: 100%;
+        aspect-ratio: 16/9;
+        display: block;
+        background: #f7f8f4;
+        border-radius: 16px;
+      }
+      nav {
+        margin: 14px 0 34px;
+        gap: 8px;
+      }
+      button {
+        background: transparent;
+        border: 0;
+        cursor: pointer;
+        border-radius: 8px;
+        padding: 6px 12px;
+      }
+      button:hover,
+      button[aria-current] {
+        background: #e6eee9;
+      }
+      nav a {
+        margin-left: auto;
+      }
+      h2 {
+        font-size: 18px;
+        margin-bottom: 8px;
+      }
+      section {
+        border-top: 1px solid #dce4de;
+        padding: 24px 0;
+      }
+      ol {
+        padding-left: 1.4em;
+        margin: 0;
+      }
+      li + li {
+        margin-top: 6px;
+      }
+      .links {
+        margin-top: 12px;
+      }
+      footer,
+      header span,
+      nav {
+        font-size: 13px;
+      }
+      @media (max-width: 640px) {
+        .start {
+          flex-direction: column;
+          align-items: flex-start;
+          gap: 16px;
+          margin-top: 22px;
+        }
+        nav {
+          gap: 4px;
+        }
+        button {
+          padding: 6px 8px;
+        }
+        nav a {
+          margin: 6px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <b>咫尺 <small>WITHIN REACH</small></b
+      ><span>Windows x64 · {{version}} · 试用版</span>
+    </header>
+    <main>
+      <div class="start">
+        <div>
+          <h1>一只线团，两个家。</h1>
+          <p>把球传过去，等它带着大的一半回来。</p>
+        </div>
+        <a href="app/{{archive}}" download class="download">获取 Windows 体验包</a>
+      </div>
+      <video
+        controls
+        playsinline
+        preload="metadata"
+        poster="studio/cover.png"
+        src="studio/story.mp4"
+        aria-label="桌宠与本机关怀 Agent 演示"
+      ></video>
+      <nav aria-label="选择演示章节">
+        <button data-time="0" aria-current="true">摸摸线团</button>
+        <button data-time="20.25">跨屏分食</button>
+        <button data-time="50.25">关怀提醒</button>
+        <button data-time="66.25">星结好运</button>
+        <button data-time="85.25">启动配对</button>
+        <a href="studio/story.mp4">单独打开视频</a>
+      </nav>
+      <section>
+        <h2>第一次见面</h2>
+        <ol>
+          <li>
+            完整解压 app 文件夹里的 Windows ZIP，双击 <b>DeskPet.exe</b>。自己先试选「本机双开」。
+          </li>
+          <li>两边打开「连接」。A 窗生成邀请码，B 窗粘贴后申请。核对昵称和校验词再确认。</li>
+          <li>轻点毛线球，对面趁球滚动时点停。等线团追过去，再试试「大的给你」。</li>
+        </ol>
+        <div class="links">
+          <a href="app/windows-guide.md">双机与模型设置</a><a href="studio/pairing.png">配对图解</a
+          ><a href="studio/design.zip">设计稿与 Figma 插件</a>
+        </div>
+      </section>
+      <section>
+        <h2>交给队友验证</h2>
+        <p>
+          视频来自本机两个测试窗口，包含实录与步骤截图，省略等待。模型用本机
+          Ollama，体验包不含权重。两台电脑的过缝、焦点与延迟仍需实测。
+        </p>
+        <div class="links">
+          <a href="review/lan-pending.md">私网记录表</a
+          ><a href="review/wss-pending.md">WSS 记录表</a
+          ><a href="source/deskpet-source.zip">源码快照</a><a href="SHA256SUMS.txt">文件校验值</a>
+        </div>
+      </section>
+    </main>
+    <footer><span>feature/mj · {{commit}}</span><span>本页可离线使用</span></footer>
+    <script>
+      const video = document.querySelector('video')
+      const chapters = Array.from(document.querySelectorAll('[data-time]'))
+      chapters.forEach(
+        (button) =>
+          (button.onclick = () => {
+            video.currentTime = Number(button.dataset.time)
+            video.play().catch(() => video.focus())
+          }),
+      )
+      video.ontimeupdate = () => {
+        const active = chapters.filter((b) => Number(b.dataset.time) <= video.currentTime).pop()
+        for (const button of chapters) {
+          if (button === active) button.setAttribute('aria-current', 'true')
+          else button.removeAttribute('aria-current')
+        }
+      }
+    </script>
+  </body>
+</html>
