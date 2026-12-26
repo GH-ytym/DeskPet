@@ -253,8 +253,16 @@ ipcMain.handle("api", async ({ sender }, op, a, b) => {
       sizes[a] || [typeof b === "number" ? b : 132, 132]
     ).map((n, i) => Math.min(n, i ? area.height : area.width));
     const anchor = w.rightSide ? old.x + 132 : old.x + old.width;
-    w.rightSide = a === true && width > 132 && anchor - width < area.x;
-    w.setBounds({
+    // Pick a side once per encounter. Never slide the resident to make room.
+    const roomLeft = anchor - width >= area.x;
+    const roomRight = anchor - 132 + width <= area.x + area.width;
+    const choosing = old.height !== 132 || old.width === 132;
+    w.rightSide =
+      a === true &&
+      width > 132 &&
+      roomRight &&
+      (!roomLeft || (choosing ? Math.random() < 0.5 : w.rightSide));
+    const target = {
       x: Math.max(
         area.x,
         Math.min(
@@ -268,8 +276,10 @@ ipcMain.handle("api", async ({ sender }, op, a, b) => {
       ),
       width,
       height,
-    });
-    return w.rightSide;
+    };
+    if (Object.keys(target).some((k) => target[k] !== old[k]))
+      w.setBounds(target);
+    return !!w.rightSide;
   }
   if (op === "quit") w.close();
   if (

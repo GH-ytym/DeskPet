@@ -558,6 +558,29 @@ const portal = computed(
 const rightSide = ref(false),
   homeCross = ref(""),
   visitorCross = ref("");
+// Choose once, outside the render loop. Keep the same opening for the return.
+const pathStyle = ref({});
+function choosePath() {
+  const angle = Math.floor(Math.random() * 17) - 8;
+  const x = Math.round(Math.random() * 12) - 6;
+  const y = Math.round(Math.random() * 8) - 4;
+  const slant = Math.round(66 * Math.tan((angle * Math.PI) / 180));
+  const [lift, pitch, lead] = [
+    [4, 5, 0],
+    [9, 10, -0.16],
+    [12, 14, -0.29],
+  ][Math.floor(Math.random() * 3)];
+  pathStyle.value = {
+    "--door-turn": angle + "deg",
+    "--door-x": x + "px",
+    "--door-y": y + "px",
+    "--cut-top": -30 + x + slant + "px",
+    "--cut-bottom": -30 + x - slant + "px",
+    "--lift": -lift + "px",
+    "--pitch": pitch + "deg",
+    "--beat": lead + "s",
+  };
+}
 function crossing(flag, phase, leavesWhenTrue) {
   let timeout;
   watch(
@@ -568,6 +591,7 @@ function crossing(flag, phase, leavesWhenTrue) {
         phase.value = "";
         return;
       }
+      if (active) choosePath();
       const leaving = active === leavesWhenTrue;
       phase.value = leaving ? "depart" : "arrive";
       timeout = setTimeout(() => (phase.value = ""), leaving ? 1360 : 2390);
@@ -1747,6 +1771,13 @@ async function agentTick(force = "") {
     pending = false;
   }
 }
+watch(
+  portal,
+  (v) => {
+    if (v && !away.value && !company.value) choosePath();
+  },
+  { flush: "sync" },
+);
 onMounted(async () => {
   const r = await api("load");
   blocked = r.preview || r.test;
@@ -2340,7 +2371,7 @@ onMounted(async () => {
         @lostpointercapture.self="cancelGrab"
         @contextmenu.prevent="api('menu')"
       >
-        <div class="friends" :class="{ listening: portal }">
+        <div class="friends" :style="pathStyle" :class="{ listening: portal }">
           <button
             v-if="replyKind && canReceive"
             class="reply-token"

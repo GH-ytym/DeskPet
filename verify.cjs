@@ -19,6 +19,80 @@ module.exports = async (a, b, app) => {
       a,
       "document.querySelectorAll('svg').length===1&&!document.body.innerText.trim()",
     );
+    if (process.argv.includes("--flight")) {
+      for (const w of [a, b]) {
+        w.showInactive();
+        await run(w, "c.mode.value='浏览'");
+      }
+      await new Promise((r) => setTimeout(r, 500));
+      const area = require("electron").screen.getPrimaryDisplay().workArea;
+      a.setPosition(area.x, area.y + 80);
+      b.setPosition(area.x + area.width - 132, area.y + 80);
+      const anchor = async (w) =>
+        w.getBounds().x +
+        (await run(
+          w,
+          "return document.querySelector('.homeLane').getBoundingClientRect().left",
+        ));
+      const base = await anchor(b);
+      for (let i = 0; i < 2; i++) {
+        for (const w of [a, b])
+          await run(
+            w,
+            `
+          window.samples=[];
+          const start=performance.now();
+          function sample(t){
+            const svg=document.querySelector('.lane.cross-leave-active > svg,.lane.cross-enter-active > svg');
+            if(svg){
+              const x=new DOMMatrix(getComputedStyle(svg).transform).m41;
+              window.samples.push([Math.round(t-start),Math.round(x*10)/10])
+            }
+            if(t-start<2470) requestAnimationFrame(sample);
+          }
+          requestAnimationFrame(sample)`,
+          );
+        await run(a, "c.visit()");
+        await new Promise((r) => setTimeout(r, 2540));
+        if (!i) {
+          assert.equal(
+            await run(a, "return !!document.querySelector('.rightSide')"),
+            true,
+          );
+          assert.equal(
+            await run(b, "return !!document.querySelector('.rightSide')"),
+            false,
+          );
+          assert.equal(await anchor(b), base);
+        }
+        for (const w of [a, b]) {
+          const data = await run(w, "return window.samples");
+          const deltas = data
+            .slice(1)
+            .map(([t, x], k) => [t - data[k][0], Math.abs(x - data[k][1]), x])
+            .filter(([dt, dx, x]) => x < -12 && x > -143 && dt > 0);
+          assert(deltas.length > 5);
+          const pauses = deltas
+            .filter(([dt, dx]) => dx / dt < 0.075)
+            .reduce((n, [dt]) => n + dt, 0);
+          assert(pauses < 65, "Mid-flight slowdown " + pauses);
+          console.log(
+            i,
+            w === a ? "home" : "guest",
+            "frames",
+            data.length,
+            "max gap",
+            Math.max(...deltas.map((d) => d[0])),
+            "slow travel ms",
+            pauses,
+            "peak px/ms",
+            Math.max(...deltas.map((d) => d[1] / d[0])).toFixed(2),
+          );
+        }
+      }
+      app.exit(0);
+      return;
+    }
     // Two disposable real desktop targets for manual mouse and DPI checks.
     if (process.argv.includes("--hands")) {
       for (const [i, w] of [a, b].entries()) {
