@@ -2,7 +2,7 @@
 
 两台电脑共同养一只叫「线团」的小貂。把球甩到另一块屏幕上，或轻点一次，把一根红薯的大半送过去。对方专注时，先把热气留在食盒里。
 
-Windows x64 双端 0.3.0-preview.4，Electron + TypeScript + Blender + Three.js + WebSocket + SQLite。**目前是可运行的开发版本，不是公网多租户服务。**
+Windows x64 双端 0.3.0-preview.5，Electron + TypeScript + Blender + Three.js + WebSocket + SQLite。**目前是可运行的开发版本，不是公网多租户服务。**
 
 [观看 30 秒本机双窗口实录](docs/demo/deskpet-30s.mp4) · [演示脚本](docs/demo.md)
 
@@ -11,6 +11,16 @@ Windows x64 双端 0.3.0-preview.4，Electron + TypeScript + Blender + Three.js 
 Windows x64 测试包完整解压后：单机双开用 **Trial.cmd**；两台电脑在可信私网，由 A 打开 **Host.cmd** 选择网卡，B 打开 **Join.cmd** 输入 A 显示的地址。两端再用一次性配对码确认。不要直接双击 DeskPet.exe。团队有 WSS 时也可在两端 Join。
 
 [Windows 指南](docs/windows-guide.md) · [上版 RC2 基线](docs/release-check.md) · [双机验收表](docs/device-acceptance.md) · [加密中继部署](deploy/README.md)
+
+### 和线团玩 · preview.5
+
+[看 15 秒互动演示](docs/demo/deskpet-play.mp4) · [操作、实现与验证](docs/preview-5.md)
+
+[![线团伸爪扑蝶](docs/screenshots/butterfly.png)](docs/demo/deskpet-play.mp4)
+
+- 在头顶左右轻划，不用按键就能让它眯眼蹭手。点脸挥爪、戳肚子弹起、连点三次转圈。
+- 右键线团或点「一起扑蝶」，点一下蝴蝶就能玩。也能拖着蝴蝶逗它，松手再扑。三朵花开完就回窝，单人也能体验。
+- 串门的位置、传球和送礼依然由共享世界决定。扑蝶只是本地演出，不会移动另一边的宠物或自动发消息。
 
 ### 窗边小窝 · preview.4
 

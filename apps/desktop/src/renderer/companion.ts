@@ -12,6 +12,7 @@ import {
 } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { neutral, type Expression } from './play-motion'
 import bytes from '../../assets/thread.glb'
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
@@ -127,6 +128,8 @@ export async function companion(host: HTMLElement) {
     joy = 0,
     hold = 0,
     step = 0,
+    aim = 0,
+    pitch = 0,
     look = 0
   let blinkAt = performance.now() + 2100,
     staticPose = ''
@@ -147,13 +150,16 @@ export async function companion(host: HTMLElement) {
     carry: boolean,
     lean: number,
     cue: { glance: number; balance: number; bow: number; luck: boolean; sweep: number },
+    play: Expression = neutral,
   ) => {
     const now = performance.now()
     const mode = host.className
-    const active = mode && mode !== 'sleep'
+    const active = (mode && mode !== 'sleep') || (play.kind && play.kind !== 'nap')
     if (now - last < (active || run + lift + joy + Math.abs(rate) > 0.05 ? 14 : 46)) return
     const motion = !reduced.matches
-    const key = motion ? '' : mode + ':' + direction + ':' + carry
+    const key = motion
+      ? ''
+      : mode + ':' + direction + ':' + carry + ':' + play.kind + ':' + play.reach
     if (key && key === staticPose) return
     staticPose = key
     const dt = Math.min(0.08, (now - last) / 1000)
@@ -169,8 +175,11 @@ export async function companion(host: HTMLElement) {
     const wave = motion ? Math.sin(Math.max(0, (now - waveStart) / 1000 - 0.18) * 11) * joy : 0
     hold = smooth(hold, +carry)
     look = smooth(look, motion ? lean * lift : 0, 8)
+    aim = smooth(aim, play.gaze, 10)
+    pitch = smooth(pitch, play.pitch, 11)
     const target =
-      direction * (0.59 + run * 0.55 - nap * 0.3 - 0.08 * joy) +
+      direction * (0.59 + run * 0.55 - nap * 0.3 - 0.08 * joy) * (1 - Math.abs(aim) * 0.92) +
+      aim * 0.68 +
       0.16 * cue.glance -
       0.42 * cue.sweep
     // Critically damped yaw, never mirror or restart a take when changing sides.
@@ -182,16 +191,16 @@ export async function companion(host: HTMLElement) {
       yaw = target
       rate = 0
     }
-    model.rotation.y = yaw
+    model.rotation.y = yaw + play.turn * direction
     if (speed > 0) step = (distance * 2 * PI) / 130
     const stride = sin(step) * run,
       bounce = (1 - cos(2 * step)) * 0.068 * run
     const breath = sin(2.45 * t) * 0.019
     model.position.y = bounce + 0.042 * joy + 0.026 * wave
-    model.scale.y = 1 + breath - 0.16 * nap + 0.07 * lift
+    model.scale.y = 1 + breath - 0.16 * nap + 0.07 * lift - 0.15 * play.crouch
     Spine.rotation.x =
       rest + 0.19 * run + 0.035 * nap - 0.04 * joy + cue.bow * (cue.luck ? 0.2 : 0.12)
-    Spine.rotation.z = 0.095 * stride
+    Spine.rotation.z = 0.095 * stride + 0.09 * play.tilt
     Spine.rotation.y = look * 0.26 + 0.04 * stride
     Head.position.z = 0.79 - 0.199 * nap + 0.046 * joy
     Head.rotation.x =
@@ -203,8 +212,9 @@ export async function companion(host: HTMLElement) {
       rate * 0.018 +
       0.18 * cue.glance +
       0.32 * cue.sweep
-    Head.rotation.y += 0.14 * cue.balance
-    Head.rotation.x += 0.09 * cue.bow
+    Head.rotation.y += 0.14 * cue.balance + 0.18 * play.tilt
+    Head.rotation.x += 0.09 * cue.bow - 0.21 * pitch
+    Head.rotation.z += 0.26 * aim
     Mouth.position.y = -0.694 - 0.177 * joy
     Mouth.scale.z = 0.3 + 0.7 * joy
     if (now > blinkAt + 190) blinkAt = now + 2400 + Math.random() * 3200
@@ -213,15 +223,20 @@ export async function companion(host: HTMLElement) {
       const l = s < 0 ? 'L' : 'R'
       const near = s === -direction
       const salute = near ? joy : 0
-      const eyelid = Math.max(Math.min(1, nap * 1.68), blink, salute)
+      const eyelid = Math.max(Math.min(1, nap * 1.68), blink, salute, play.close)
       joints['Eye' + l].scale.z = 1 - 0.84 * eyelid
       const closed = eyelid > 0.76
       joints['Eye' + l].position.y = closed ? -0.48 : -0.678
       joints['Lid' + l].position.y = closed ? -0.69 : -0.55
       joints['Ear' + l].rotation.y =
-        s * (0.32 * nap + 0.11 * stride + 0.09 * joy * sin(14 * t) + 0.033 * sin(3 * t + s))
+        s *
+        (0.32 * nap +
+          0.19 * play.wag * sin(t * 16 + s) +
+          0.11 * stride +
+          0.09 * joy * sin(14 * t) +
+          0.033 * sin(3 * t + s))
       const foot = joints['Foot' + l]
-      foot.rotation.x = -s * stride * 0.69 + 0.55 * lift - 0.25 * nap
+      foot.rotation.x = -s * stride * 0.69 + 0.55 * lift - 0.25 * nap + 0.44 * play.reach
       foot.position.z = 0.05 + Math.max(0, s * cos(step)) * 0.17 * run - 0.1 * lift
       const arm = joints['Arm' + l]
       const wrist = joints['Wrist' + l]
@@ -235,14 +250,15 @@ export async function companion(host: HTMLElement) {
           0.76 * salute -
           0.13 * nap -
           s * 0.33 * cue.balance -
-          0.52 * cue.bow,
+          0.52 * cue.bow -
+          1.02 * play.reach,
         s * (0.26 * hold - 0.29 * lift + 0.11 * (joy - salute)),
-        s * (0.778 * salute + (near ? 0.108 * wave : 0)),
+        s * (0.778 * salute + 0.51 * play.reach + (near ? 0.108 * wave : 0)),
         'ZYX',
       )
       palm.setFromEuler(palmAngle.set(-2.27, s * (0.32 + 0.275 * wave), s * 0.39, 'ZYX'))
       forearm.copy(arm.quaternion).invert().multiply(palm)
-      wrist.quaternion.identity().slerp(forearm, salute)
+      wrist.quaternion.identity().slerp(forearm, Math.max(salute, play.reach * 0.84))
     }
     Ribbon.rotation.y =
       0.1 * sin(4 * t) + 0.2 * run + 0.08 * stride + (cue.luck ? 0.33 * cue.bow : 0)
@@ -250,7 +266,14 @@ export async function companion(host: HTMLElement) {
       const b = joints['Tail' + i]
       const bend =
         0.053 * sin(t * 2.45 - i * 0.64) - 0.085 * run + 0.052 * run * sin(step * 2 - i * 0.81)
-      b.rotation.set(bend, 0, 0.066 * sin(t * 1.84 - i * 0.55) - 0.009 * rate + 0.22 * cue.sweep)
+      b.rotation.set(
+        bend,
+        0,
+        0.066 * sin(t * 1.84 - i * 0.55) -
+          0.009 * rate +
+          0.22 * cue.sweep +
+          play.wag * 0.105 * sin(t * 11 - i * 0.83),
+      )
       b.quaternion.slerp(direction > 0 ? tuckLeft[i] : tuckRight[i], nap)
     }
     renderer.render(world, camera)

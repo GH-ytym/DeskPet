@@ -149,3 +149,223 @@
     rotate: none;
   }
 }
+
+/* Paper butterflies: the moving art never changes the size of a click target. */
+#body .play-button {
+  background: #ffeccf;
+  color: #87451f;
+  border-radius: 18px;
+  font-size: 13px;
+  padding: 2px 13px 2px 7px;
+  border: 1px solid #f8d8aa;
+}
+#body .play-button:hover {
+  background: #ffe1b4;
+}
+.play-button svg {
+  width: 24px;
+  height: 24px;
+  color: #ed7550;
+}
+#butterfly,
+#meadow-game,
+#pollen {
+  position: absolute;
+  transform: translateX(-50%);
+}
+#butterfly,
+#meadow-game {
+  pointer-events: auto;
+  z-index: 4;
+  transition: none;
+}
+#meadow-game {
+  left: 50%;
+  bottom: min(276px, calc(100vh - 48px));
+  background: #fffaec;
+  border: 1px solid #e3d6b5;
+  box-shadow: 0 4px 12px #5233222e;
+  color: #325947;
+  border-radius: 24px;
+  font-size: 13px;
+  padding: 6px 12px 6px 16px;
+  gap: 12px;
+}
+#meadow-game .buds {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: #d06536;
+}
+.buds b,
+.buds i {
+  width: 14px;
+  height: 14px;
+  line-height: 14px;
+  font-size: 16px;
+}
+.buds i {
+  border-radius: 50%;
+  border: 1.5px dashed #cc9861;
+  background: #ffebc9;
+}
+#meadow-game span:last-child {
+  font-size: 19px;
+  color: #8a654d;
+}
+#butterfly {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  padding: 0;
+  background: radial-gradient(#fff4bcaa, transparent 70%);
+  color: #ff745b;
+  filter: drop-shadow(0 2px 2px #79432266);
+}
+#butterfly {
+  cursor: grab;
+  touch-action: none;
+}
+#butterfly.teasing {
+  cursor: grabbing;
+}
+#butterfly.teasing svg {
+  animation: none;
+}
+#butterfly:hover {
+  background: #fff3cb66;
+  box-shadow: inset 0 0 0 1.5px #fffbee;
+}
+#butterfly[data-color='1'] {
+  color: #50bcae;
+}
+#butterfly[data-color='2'] {
+  color: #af88f0;
+}
+#butterfly svg {
+  width: 100%;
+  height: 100%;
+}
+#butterfly:disabled {
+  opacity: 1;
+  pointer-events: none;
+}
+#pollen {
+  pointer-events: none;
+  z-index: 4;
+}
+#pollen i {
+  position: absolute;
+  width: 8px;
+  height: 12px;
+  background: #ffce55;
+  border: 1px solid white;
+  border-radius: 60% 10% 60% 30%;
+  rotate: var(--a);
+  translate: -50% -50%;
+  transform: translateY(-26px);
+}
+#pollen i:nth-child(even) {
+  background: #ff9586;
+}
+#pollen i:nth-child(1) {
+  --a: 15deg;
+}
+#pollen i:nth-child(2) {
+  --a: 75deg;
+}
+#pollen i:nth-child(3) {
+  --a: 135deg;
+}
+#pollen i:nth-child(4) {
+  --a: 195deg;
+}
+#pollen i:nth-child(5) {
+  --a: 255deg;
+}
+#pollen i:nth-child(6) {
+  --a: 315deg;
+}
+#pet:is([data-play='hop'], [data-play='spin'], [data-play='nuzzle'])::after {
+  content: '✦';
+  position: absolute;
+  left: 47%;
+  top: -16px;
+  color: #ffb233;
+  font: bold 22px Georgia;
+  text-shadow:
+    0 1px white,
+    0 -1px white,
+    1px 0 white,
+    -1px 0 white;
+  pointer-events: none;
+}
+#pet[data-play='nuzzle']::after {
+  content: '♥ ♥';
+  color: #e26762;
+  font-size: 17px;
+}
+#pet[data-play='spin']::after {
+  content: '✦ ✧ ✦';
+  left: 30%;
+}
+#pet[data-play='bloom']::after {
+  content: '✿';
+  font-size: 26px;
+  color: #f1785a;
+}
+#pet[data-render='atlas']:is([data-play='nuzzle'], [data-play='pounce'], [data-play='hop'])
+  .portrait {
+  background-position: 50% 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #butterfly svg {
+    animation: drift-wing 1.85s infinite ease-in-out alternate;
+  }
+  #butterfly .wings,
+  .play-button:hover .wings {
+    transform-origin: center;
+    animation: open-wing 0.42s ease-in-out infinite alternate;
+  }
+  #pollen i {
+    animation: petal-pop 0.84s ease-out both;
+  }
+  #pet[data-play='spin'][data-render='atlas'] .portrait {
+    animation: paper-roll 1.25s ease-in-out;
+  }
+  #pet[data-play='nuzzle']::after {
+    animation: rise 1.58s both;
+  }
+}
+@keyframes petal-pop {
+  from {
+    transform: translateY(-6px) scale(0.4);
+  }
+  to {
+    transform: translateY(-54px) scale(0.9);
+    opacity: 0;
+  }
+}
+@keyframes open-wing {
+  from {
+    transform: scaleX(0.5);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+@keyframes drift-wing {
+  from {
+    translate: -3px 3px;
+    rotate: -15deg;
+  }
+  to {
+    translate: 4px -5px;
+    rotate: 11deg;
+  }
+}
+@keyframes paper-roll {
+  50% {
+    scale: -1 1;
+  }
+}

@@ -1,6 +1,7 @@
 import type { LocalState, View } from '../../../../packages/protocol/messages'
 import { side } from '../../../../packages/world/simulation'
 import { icon, pet, potato } from './art'
+import { butterfly } from './butterfly'
 import { windowsill, growthStage } from './windowsill'
 import { landscapePhase, diarySummary } from './diary-summary'
 import { esc, btn, date, mood } from './panel-elements'
@@ -103,12 +104,16 @@ export function homePanel(local: LocalState, view: View | null) {
     view && here && !busy && view.world.returnAt
       ? btn('home', icon('home') + '送线团回窝', 'text-button')
       : ''
+  const flutter =
+    !local.focus && !offline && (!view || here) && !busy && !extra
+      ? btn('flutter', butterfly + '一起扑蝶', 'play-button')
+      : ''
   const footer = view
     ? recap
-    : `<div class="home-footer">${context}${offline ? btn('quit', '退出桌宠', 'text-button') : '<small>摸摸脑袋，按住就能挪窝。</small>'}</div>`
+    : `<div class="home-footer">${context}${offline ? btn('quit', '退出桌宠', 'text-button') : '<small>轻划脑袋，戳戳肚子，连点三下转圈。</small>'}</div>`
   return (
     banner +
-    `<div class="home-caption">${extra || (view ? '一起玩一会儿' : offline ? '先记在这里' : '先和线团打个招呼')}${focus}</div>
+    `<div class="home-caption">${extra || flutter || (view ? '一起玩一会儿' : offline ? '先记在这里' : '先和线团打个招呼')}${focus}</div>
  <div class="tiles">${options}</div>` +
     footer
   )

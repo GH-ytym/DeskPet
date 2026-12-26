@@ -9,6 +9,8 @@ import {
 } from '../../../../packages/world/simulation'
 import type { Action, View } from '../../../../packages/protocol/messages'
 import { companion } from './companion'
+import { PetPlay, neutral } from './play-motion'
+import { butterflyGame } from './butterfly'
 import { pet } from './art'
 import { placeX, tapPass } from './stage-motion'
 import {
@@ -74,10 +76,11 @@ let pose: Awaited<ReturnType<typeof companion>> | undefined
 companion(actor)
   .then((render) => (pose = render))
   .catch((error) => console.warn('Using illustrated fallback', error))
-actor.title = '摸摸我 · 按住拖动'
+actor.title = '摸头 · 戳肚子 · 连点三下转圈 · 右键扑蝶 · 拖动挪窝'
+const play = new PetPlay()
+const game = butterflyGame(stage)
 const standalone = fresh()
-let happy = 0,
-  lastTouch = performance.now(),
+let lastTouch = performance.now(),
   lastHit = ''
 let drag:
   | {
@@ -89,12 +92,17 @@ let drag:
       origin: number
       start: number
       startY: number
+      touchY: number
       width: number
       moved: boolean
       moves: PointerSample[]
     }
   | undefined
 const width = () => stage.offsetWidth
+
+export function stopButterflies() {
+  game.stop()
+}
 
 export function stageControls(
   current: () => {
@@ -105,12 +113,59 @@ export function stageControls(
     connected: boolean
     visible: boolean
     waiting: boolean
+    occupied?: boolean
   },
   act: (a: Action) => void,
   notify: (s: string) => void,
+  fold?: () => void,
 ) {
+  function startButterflies() {
+    const { view, visible, focus, paired, connected, waiting, occupied, now } = current()
+    const w = view?.world ?? standalone
+    if (
+      !visible ||
+      focus ||
+      drag ||
+      occupied ||
+      waiting ||
+      !reveal.hidden ||
+      !el('cargo').hidden ||
+      (paired && (!connected || !view)) ||
+      w.trip ||
+      w.ball.at ||
+      actor.hidden
+    )
+      return false
+    const s = view?.side ?? 0
+    const px = petAt(w, now)
+    if (side(px) !== s) return false
+    lastTouch = performance.now()
+    play.reset(lastTouch)
+    game.start(view?.room, width(), toScreen(width(), s, px, 0).x)
+    return true
+  }
+  actor.oncontextmenu = (e) => {
+    e.preventDefault()
+    if (game.active) {
+      game.stop()
+      return
+    }
+    if (current().focus) return
+    if (startButterflies()) fold?.()
+    else notify('等线团忙完再扑蝶吧')
+  }
+  actor.onpointermove = (e) => {
+    if (drag || game.active || e.buttons || e.pointerType === 'touch' || actor.hidden) return
+    const { focus, visible, occupied, view } = current()
+    if (focus || !visible || occupied || view?.world.trip || view?.world.ball.at) return
+    const box = actor.getBoundingClientRect()
+    lastTouch = performance.now()
+    play.hover((e.clientX - box.x) / box.width, (e.clientY - box.y) / box.height, lastTouch)
+  }
   function pick(e: PointerEvent, node: HTMLElement) {
     if (e.button !== 0 || drag) return
+    if (game.dragging || (node === actor && game.jumping)) return
+    game.stop()
     const samplePoint = pointerSample(e)
     if (!validSample(samplePoint) || width() <= 0) return
     const { view, visible, paired, now } = current()
@@ -134,6 +189,7 @@ export function stageControls(
       origin: x,
       start: e.clientX,
       startY: e.clientY,
+      touchY: (e.clientY - c.top) / c.height,
       width: width(),
       moved: false,
       moves: [samplePoint],
@@ -191,9 +247,12 @@ export function stageControls(
     const { x, y } = toWorld(d.width, bank, tap ? d.origin : d.x, d.y)
     if (d.node === actor) {
       if (tap) {
-        happy = performance.now() + 1000
+        if (!current().focus) {
+          play.tap(d.touchY, performance.now())
+        }
         return
       }
+      play.reset(performance.now())
       if (view) act({ kind: 'place', x })
       else standalone.pet = x
     } else {
@@ -220,6 +279,7 @@ export function stageControls(
     window.addEventListener(type, (e) => {
       if (drag?.pointer === e.pointerId) cancel()
     })
+  const trickLockedOnBall = { ...neutral }
   let prevX = 0,
     height = 0,
     velocity = 0,
@@ -228,7 +288,7 @@ export function stageControls(
     const now = performance.now()
     const dt = Math.min(0.05, (now - last) / 1000)
     last = now
-    const { view, now: t, focus, paired, connected, visible, waiting } = current(),
+    const { view, now: t, focus, paired, connected, visible, waiting, occupied } = current(),
       w = view?.world ?? standalone,
       s = view?.side ?? 0,
       sign = s === 0 ? -1 : 1
@@ -277,7 +337,28 @@ export function stageControls(
       reduced: low,
       idle,
     })
-    const sleeping = focus || (!w.trip && idle > 24000 && (idle - 24000) % 30000 < 11000)
+    const blocked =
+      !visible ||
+      actor.hidden ||
+      focus ||
+      !!w.trip ||
+      !!w.ball.at ||
+      !!drag?.moved ||
+      !!cue.bow ||
+      !!cue.sweep ||
+      !!cue.glance ||
+      !el('cargo').hidden
+    if (blocked || game.active) play.reset(now)
+    if (game.active && (blocked || occupied || waiting || !el('panel').hidden || !reveal.hidden))
+      game.stop()
+    const chase = game.frame(now, view?.room, span, x, low)
+    const trick = chase?.pose ?? (blocked ? neutral : play.frame(now, Math.sign(ballX - x), low))
+    if (!focus && drag?.node === ball && !actor.hidden && !low) {
+      trickLockedOnBall.gaze = clamp((ballX - x) / 115, -1, 1)
+      trickLockedOnBall.pitch = clamp((drag.y - 55) / 70, -1, 1)
+    }
+    if (actor.dataset.play !== trick.kind) actor.dataset.play = trick.kind
+    const sleeping = focus || trick.kind === 'nap'
     actor.className =
       drag?.node === actor
         ? 'drag'
@@ -285,7 +366,7 @@ export function stageControls(
           ? 'run'
           : w.trip?.kind === 'carry'
             ? 'weigh'
-            : !focus && now < happy
+            : trick.kind === 'wave' || trick.kind === 'bloom'
               ? 'happy'
               : cue.bow > 0 || cue.sweep || cue.glance
                 ? 'present'
@@ -309,7 +390,7 @@ export function stageControls(
         velocity = velocity < -145 ? -velocity * 0.22 : 0
       }
     }
-    pos(actor, x, height)
+    pos(actor, chase?.x ?? x, height + trick.lift)
     actor.style.setProperty('--face', String(dir))
     if (visible && !actor.hidden)
       pose?.(
@@ -319,21 +400,38 @@ export function stageControls(
         j?.kind === 'carry',
         held ? clamp((x - prevX) / Math.max(1, dt * 600), -1, 1) : 0,
         cue,
+        drag?.node === ball && !focus && !low ? trickLockedOnBall : trick,
       )
     prevX = x
-    const rects = [el('panel'), el('toolbar'), el('toast'), actor, ball, reveal]
-      .filter((n) => !n.hidden)
+    const rects = [
+      el('panel'),
+      el('toolbar'),
+      el('toast'),
+      actor,
+      ball,
+      reveal,
+      game.target,
+      game.bar,
+    ]
+      .filter(
+        (n) =>
+          !n.hidden &&
+          !(n === actor && game.jumping) &&
+          !(n === game.target && game.target.disabled),
+      )
       .map((n) => {
         const r = n.getBoundingClientRect(),
           pad = n === actor ? -10 : 2
         return [r.left - pad, r.top - pad, r.right + pad, r.bottom + pad].map(Math.round)
       })
-    const key = JSON.stringify(rects) + !!drag
+    const locked = !!drag || game.dragging
+    const key = JSON.stringify(rects) + locked
     if (key !== lastHit) {
-      window.desk.hit(rects, !!drag)
+      window.desk.hit(rects, locked)
       lastHit = key
     }
     requestAnimationFrame(frame)
   }
   frame()
+  return startButterflies
 }

@@ -18,7 +18,7 @@ import type {
   ServerMessage,
   Memory,
 } from '../../../../packages/protocol/messages'
-import { stageControls, practice, receive, clearGift } from './stage'
+import { stageControls, stopButterflies, practice, receive, clearGift } from './stage'
 import { icon, pet, potato } from './art'
 import { formChanged, pickDate, propose, readForm, refreshTimeHint, restoreForm } from './care-form'
 import {
@@ -215,7 +215,9 @@ function clearPairing() {
   code = request = notice = guest = checkWords = joinDraft = ''
   expires = 0
 }
+let startButterflies: () => boolean = () => false
 function open(n: number, day = '') {
+  stopButterflies()
   dismissCard()
   if (panel.hidden) resetPanel()
   panel.hidden = false
@@ -445,6 +447,10 @@ async function action(key: string) {
       return open(3)
     case 'quit':
       return api.quit()
+    case 'flutter':
+      if (startButterflies()) close()
+      else tip('等线团休息好、收下心意再玩吧')
+      return
     case 'preview':
       resetMoment()
       practice()
@@ -925,6 +931,7 @@ async function start() {
   })
   api.visible((v) => {
     visible = v
+    if (!visible) stopButterflies()
     if (!visible) {
       resetMoment()
       close()
@@ -941,18 +948,24 @@ async function start() {
   api.start()
   controls()
   if (!local.room && !local.focus) open(0)
-  stageControls(
+  startButterflies = stageControls(
     () => ({
       now: clock.read(),
       focus: local.focus,
       visible,
       waiting: !!local.received?.length,
+      occupied:
+        performance.now() < momentUntil ||
+        !!local.plate ||
+        inboxBusy ||
+        (!toast.hidden && toast.classList.contains('due')),
       connected,
       paired: !!local.room,
       view,
     }),
     (a) => api.submit(command(a)),
     tip,
+    close,
   )
   let lastMinute = Math.floor(Date.now() / 60000)
   setInterval(() => {
