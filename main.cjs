@@ -18,7 +18,8 @@ const agentPreview = process.argv.includes("--agent-preview"),
   preview = agentPreview || process.argv.includes("--portal-preview"),
   demo = preview || process.argv.includes("--demo"),
   test = process.argv.includes("--verify");
-let demoPort = 18787;
+let demoPort = 18788;
+let booth;
 const { classifyApp, sensedState } = require("./activity.cjs");
 let sampled = false;
 let activity = "未知",
@@ -91,11 +92,21 @@ function setupMenu(w, id) {
     { label: "挂起到后台", click: hide },
     { label: "退出", click: exit },
   ];
-  tray.setToolTip("隔壁" + (id === "home" ? "" : " · " + id));
-  tray.on("click", restore);
-  tray.setContextMenu(
-    Menu.buildFromTemplate([{ label: "显示桌宠", click: restore }, ...actions]),
+  tray.setToolTip(
+    "隔壁 · 摆摊" +
+      (id === "home" ? "" : id === "A" ? " · 栗子 A" : " · 橘子 B"),
   );
+  tray.on("click", restore);
+  const refreshTray = () => {
+    const context = Menu.buildFromTemplate([
+      ...booth.actions(w),
+      { label: "显示桌宠", click: restore },
+      ...actions,
+    ]);
+    tray.setContextMenu(context);
+    if (test) w.testMenu = context;
+  };
+  refreshTray();
   const menu = Menu.buildFromTemplate(actions);
   w.on("close", (e) => {
     if (!quitting && !w.allowExit) {
@@ -104,13 +115,19 @@ function setupMenu(w, id) {
     }
   });
   w.once("closed", () => tray.destroy());
-  return { menu, hide, restore, tray };
+  return { menu, hide, restore, tray, refreshTray };
 }
 if (test || preview)
   app.setPath(
     "userData",
     fs.mkdtempSync(path.join(app.getPath("temp"), "gebi-")),
   );
+else {
+  const folder = path.join(app.getPath("appData"), "Gebi-Show");
+  fs.mkdirSync(folder, { recursive: true });
+  app.setPath("userData", folder);
+}
+booth = require("./booth.cjs")(app, profiles);
 function sense() {
   const script = `
 Add-Type -TypeDefinition @'
@@ -188,6 +205,10 @@ ipcMain.handle("api", async ({ sender }, op, a, b) => {
       id,
       demo,
       demoPort,
+      timing:
+        (!test || process.argv.includes("--booth")) && !preview
+          ? booth.timing
+          : null,
       preview,
       agentPreview,
       hasKey: !!key,

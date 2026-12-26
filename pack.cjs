@@ -19,6 +19,7 @@ if (fs.existsSync(assets))
 for (const name of [
   "package.json",
   "main.cjs",
+  "booth.cjs",
   "agent.cjs",
   "activity.cjs",
   "preload.cjs",
@@ -69,3 +70,5 @@ for (const file of [
   "outfit.png",
 ])
   if (fs.existsSync(file)) fs.copyFileSync(file, p.join("release", file));
+
+fs.copyFileSync("release/Demo.cmd", "release/Show.cmd");

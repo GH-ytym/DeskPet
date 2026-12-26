@@ -19,6 +19,73 @@ module.exports = async (a, b, app) => {
       a,
       "document.querySelectorAll('svg').length===1&&!document.body.innerText.trim()",
     );
+    if (process.argv.includes("--booth")) {
+      const pick = (w, id) => {
+        const item = w.testMenu.getMenuItemById(id);
+        assert(item?.enabled, id);
+        item.click();
+      };
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      for (const w of [a, b]) {
+        w.showInactive();
+        await run(w, "c.mode.value='浏览';c.d.visits=true");
+      }
+      for (const w of [a, b])
+        await wait(w, "c.paired.value && c.other.value.available");
+      const lead = (await run(a, "return c.d.pet.id<c.d.partner.id")) ? a : b;
+      const peer = lead === a ? b : a;
+      pick(lead, "gap15");
+      pick(lead, "first5");
+      for (const w of [a, b])
+        await wait(w, "c.timing.value.first===5&&c.timing.value.gap===15");
+      await run(peer, "c.d.quiet=true");
+      await wait(lead, "!c.paired.value&&!c.demoDeadline()");
+      await sleep(5400);
+      assert.equal(
+        await run(lead, "return c.away.value||!!c.motion.value"),
+        false,
+      );
+      const t = Date.now();
+      await run(peer, "c.d.quiet=false");
+      await wait(peer, "c.guest.value");
+      assert(Date.now() - t >= 4900);
+      console.log("PASS show quiet and autonomous visit", Date.now() - t);
+      pick(lead, "reset");
+      await wait(lead, "c.paired.value && c.playable.value");
+      pick(peer, "first30");
+      await wait(lead, "c.timing.value.first===30");
+      const count = () =>
+        run(peer, "return c.d.items.filter(i=>i.op==='gesture').length");
+      for (let round = 1; round <= 3; round++) {
+        pick(lead, "visit");
+        await wait(peer, "c.guest.value");
+        await sleep(2420);
+        pick(peer, "reset");
+        await wait(lead, "c.paired.value&&c.playable.value");
+        pick(lead, "ball");
+        await wait(peer, "c.ballHere.value");
+        pick(lead, "reset");
+        await wait(peer, "!c.motion.value&&!c.ballHere.value");
+        pick(lead, "hug");
+        pick(lead, "hug");
+        await wait(peer, "c.replyKind.value==='hug'");
+        assert.equal(await count(), round);
+        pick(peer, "reset");
+        await wait(lead, "c.paired.value&&c.playable.value&&!c.motion.value");
+        assert.equal(await count(), round);
+        console.log("PASS booth controls and reset", round);
+      }
+      pick(peer, "first0");
+      await wait(lead, "!c.timing.value.first && !c.demoDeadline()");
+      await run(peer, "c.disconnect()");
+      await wait(lead, "!c.online.value");
+      pick(lead, "visit");
+      await sleep(400);
+      assert.equal(await run(lead, "return c.away.value"), false);
+      console.log("PASS ordinary timing, disconnected guard");
+      app.exit(0);
+      return;
+    }
     // Two disposable real desktop targets for manual mouse and DPI checks.
     if (process.argv.includes("--hands")) {
       for (const [i, w] of [a, b].entries()) {

@@ -615,7 +615,7 @@ function mutual() {
   animate("petting", 2200);
 }
 let autoVisit = false;
-function socialTick() {
+function socialTick(present = false) {
   const t = Date.now();
   if (
     returnTime &&
@@ -631,6 +631,7 @@ function socialTick() {
     nextGrowth = t + 15 * 60000;
   }
   if (
+    (fast.value && !present) ||
     t < nextVisit ||
     !visitReady.value ||
     !playable.value ||
@@ -711,6 +712,7 @@ function release(e) {
   openChat(Math.abs(e.screenY - pull) < 6 ? !expanded.value : e.screenY < pull);
 }
 window.onPetCommand((cmd) => {
+  if (typeof cmd === "object") return exhibition(cmd);
   if (cmd === "suspended" || cmd === "resumed") {
     visible.value = cmd === "resumed";
     return;
@@ -973,7 +975,7 @@ function connect() {
             playable.value &&
             !motion.value &&
             !grab &&
-            Date.now() >= cool &&
+            (fast.value || Date.now() >= cool) &&
             joint.includes(a.action)
           )
             perform(a.action);
@@ -1268,7 +1270,8 @@ function tick() {
     d.last = day();
     animate("stretch", 3200);
   }
-  agentTick();
+  if (fast.value) demoTick();
+  else agentTick();
 }
 const shown = computed(() =>
   d.items.filter((i) => !i.op && (i.mine || i.shown)).reverse(),
@@ -1655,9 +1658,9 @@ watch(state, (s, old) => {
   justFinished = working(old) && idleState(s) && Date.now() >= breakCooldown;
   if (justFinished) nextScene = Date.now() + 12000;
 });
-async function agentTick(force = "") {
+async function agentTick(force = "", accelerated = false) {
   if (
-    (!force && (blocked || Date.now() < nextScene)) ||
+    (!force && (blocked || (!accelerated && Date.now() < nextScene))) ||
     pending ||
     !playable.value ||
     grab ||
@@ -1666,7 +1669,8 @@ async function agentTick(force = "") {
     return;
   const stamp = epoch,
     late = new Date().getHours() >= 22 || new Date().getHours() < 6;
-  const sharedPlay = paired.value && leader.value && Date.now() >= cool;
+  const sharedPlay =
+    paired.value && leader.value && (fast.value || Date.now() >= cool);
   const candidates =
     d.room && d.allow && !quick.value && Date.now() > nextTicket
       ? memories()
@@ -1736,7 +1740,8 @@ async function agentTick(force = "") {
     )
       return;
     if (joint.includes(action)) {
-      if (!paired.value || !leader.value || Date.now() < cool) return;
+      if (!paired.value || !leader.value || (!fast.value && Date.now() < cool))
+        return;
       send({ type: "act", msg: "play", action });
     }
     if (justFinished) breakCooldown = Date.now() + 5 * 60000;
@@ -1747,9 +1752,110 @@ async function agentTick(force = "") {
     pending = false;
   }
 }
+// A single elected client schedules shared events. Both clients still check eligibility.
+const timing = ref({ first: 0, gap: 30 });
+let demoDeadline = 0,
+  completed = 0,
+  lastDemoAction = 0;
+const fast = computed(() => timing.value.first > 0);
+const mayPresent = computed(
+  () =>
+    fast.value &&
+    paired.value &&
+    leader.value &&
+    playable.value &&
+    !motion.value &&
+    !holding.value,
+);
+function armDemo() {
+  demoDeadline = mayPresent.value
+    ? Date.now() + 1000 * (completed ? timing.value.gap : timing.value.first)
+    : 0;
+}
+watch(mayPresent, armDemo);
+async function demoTick() {
+  if (!mayPresent.value || !demoDeadline || Date.now() < demoDeadline) return;
+  demoDeadline = 0;
+  const visitTurn = completed++ % 2 === 0;
+  if (
+    visitTurn &&
+    visitReady.value &&
+    other.value.visits &&
+    other.value.available
+  ) {
+    nextVisit = 0;
+    socialTick(true);
+  } else {
+    // Share ordinary local decisions, including the normal busy and permission checks.
+    await agentTick("", true);
+  }
+  armDemo();
+}
+function exhibition({ action, timing: settings }) {
+  if (action === "unsaved") return toast("间隔只在本次有效");
+  if (action === "timing" || action === "reset") {
+    timing.value = settings;
+    epoch++;
+    completed = 0;
+    nextScene =
+      Date.now() + (paired.value ? (leader.value ? 45000 : 67000) : 90000);
+    nextVisit = Date.now() + 90000;
+    if (action === "reset") {
+      lastDemoAction = 0;
+      cancelGrab();
+      clearReply();
+      if (!incoming.value.length) clearTimeout(batchTimer);
+      hideTools();
+      if (guest.value) send({ type: "act", msg: "送客" });
+      away.value = false;
+      autoVisit = false;
+      returnTime = 0;
+      lastTap = lastReceived = lastTouch = 0;
+      roaming.value = false;
+      if (!carrying.value && !parcel.value) animate("", 1);
+      size(true);
+    }
+    armDemo();
+    return;
+  }
+  if (Date.now() - lastDemoAction < 1100) return;
+  if (!visible.value) return;
+  if (!bare.value) {
+    size(true);
+    return toast("请再选择一次动作");
+  }
+  if (!online.value) return toast("对方未连接");
+  if (busy.value || working(state.value) || state.value === "游戏")
+    return toast("当前正在忙");
+  if (
+    grab ||
+    homeCross.value ||
+    visitorCross.value ||
+    away.value ||
+    company.value ||
+    carrying.value ||
+    motion.value
+  )
+    return toast("等猫咪停下来");
+  if (action === "hug") {
+    lastDemoAction = Date.now();
+    return sendGesture("hug");
+  }
+  if (!paired.value || !playable.value) return toast("双方需空闲并允许互动");
+  if (action === "visit" && (!visitReady.value || !other.value.available))
+    return toast("双方需允许串门");
+  lastDemoAction = Date.now();
+  if (action === "visit") {
+    visit();
+    autoVisit = true;
+  }
+  if (action === "ball") passBall();
+}
 onMounted(async () => {
   const r = await api("load");
-  blocked = r.preview || r.test;
+  blocked = r.preview || (r.test && !r.timing);
+  if (r.timing) timing.value = r.timing;
+  if (r.timing && r.demo && !r.json) d.visits = true;
   hasKey.value = r.hasKey;
   demo.value = r.demo || r.test;
   if (r.json) Object.assign(d, JSON.parse(r.json));
@@ -1868,6 +1974,8 @@ onMounted(async () => {
   }
   if (r.test)
     window.check = {
+      timing,
+      demoDeadline: () => demoDeadline,
       canRoam,
       readMail,
       visitReady,
