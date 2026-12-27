@@ -37,6 +37,8 @@ function booth(app, profiles) {
     ["nest", "共同猫窝"],
     ["pause", "暂停 / 继续自主展示"],
     ["reset", "展示复位"],
+    ["judge", "现在判断 · DeepSeek"],
+    ["album", "今日回忆录"],
   ];
   const { globalShortcut } = require("electron");
   let armed = false,
@@ -79,7 +81,7 @@ function booth(app, profiles) {
       {
         id: "keys",
         label:
-          "演示快捷键 F1–F9" +
+          "演示快捷键 F1–F11" +
           (failed.length ? " · 被占用 " + failed.join(" ") : ""),
         type: "checkbox",
         checked: armed,

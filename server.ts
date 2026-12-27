@@ -7,6 +7,9 @@ function serve(
   onlyRoom = "",
 ) {
   const db = new DatabaseSync(file);
+  const agent = process.env.GEBI_AI_ROOMS
+    ? require("./relay-agent.cjs")(db)
+    : null;
   const limit = Number(process.env.GEBI_ROOM_LIMIT || 0);
   db.exec(`CREATE TABLE IF NOT EXISTS members(room TEXT,device TEXT,PRIMARY KEY(room,device));
  CREATE TABLE IF NOT EXISTS mailbox(room TEXT,sender TEXT,id TEXT,payload TEXT,expires INTEGER,PRIMARY KEY(room,sender,id));`);
@@ -56,6 +59,12 @@ function serve(
       group.forEach((p) =>
         emit(p, {
           connected: group.size === 2,
+          ai: agent?.allowed(key) === true,
+          first:
+            sql(
+              "SELECT device FROM members WHERE room=? ORDER BY rowid LIMIT 1",
+              key,
+            )[0]?.device === p.identity,
           paired:
             sql("SELECT device FROM members WHERE room=?", key).length === 2,
         }),
@@ -112,6 +121,7 @@ function serve(
         device = m.device;
         run("INSERT OR IGNORE INTO members VALUES(?,?)", key, device);
         rooms.set(key, group);
+        c.identity = device;
         group.set(device, c);
         c.pump = pump;
         presence();
@@ -127,6 +137,17 @@ function serve(
       const peer = partner();
       if (m?.type !== "item" && buf.length > 65536) return c.close(1009);
       if (peer?.bufferedAmount > 16 * 1024 * 1024) peer.terminate();
+      if (m?.type === "agent") {
+        if (typeof m.req !== "string" || m.req.length > 48) return;
+        const reply = (result) =>
+          emit(c, { type: "decision", req: m.req, result });
+        if (!agent?.allowed(key) || buf.length > 4096) return reply(null);
+        agent
+          .ask(key, device, m.input)
+          .then(reply)
+          .catch(() => reply(null));
+        return;
+      }
       if (m?.type === "state") {
         c.until = Number(m.until) || 0;
         delete m.until;

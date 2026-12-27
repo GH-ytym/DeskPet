@@ -9,6 +9,9 @@ StateDirectory=gebi-relay
 StateDirectoryMode=0700
 WorkingDirectory=/var/lib/gebi-relay
 ExecStart=/opt/gebi-relay/node /opt/gebi-relay/relay.cjs
+LoadCredential=deepseek:/etc/gebi-deepseek.key
+LoadCredential=rooms:/etc/gebi-ai.rooms
+Environment=GEBI_AI_ROOMS=%d/rooms
 Environment=HOST=172.18.0.1
 Environment=PORT=18788
 Environment=GEBI_ROOM_LIMIT=64

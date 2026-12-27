@@ -37,6 +37,23 @@ const { decide, requestData } = require("./agent.cjs");
   assert.equal(sensedState("游戏", 1, true), "离开");
   console.log("PASS process categories, inactivity thresholds and lock");
   const { classify, topics, diary } = await import("./companion.mjs");
+  const { album } = await import("./album.mjs");
+  const events = [
+    { id: 1, mine: true, ok: true, at: 1, op: "gesture", kind: "hug" },
+    { id: 2, mine: false, ok: true, at: 2, shown: true, body: "secret" },
+    { id: 3, at: 3, ok: true, op: "house", kind: "visit", label: "猫咪相遇" },
+    { id: 4, at: 1, ok: false, mine: true },
+    { id: 5, at: 6, ok: true, mine: true },
+  ];
+  const book = album(
+    [...events, events[0]],
+    "day",
+    (n) => (n < 4 ? "day" : "next"),
+    String,
+  );
+  assert.deepEqual([book.sent, book.received, book.cats], [1, 1, 1]);
+  assert(!JSON.stringify(book).includes("secret"));
+  console.log("PASS daily album counts, privacy, date selection, dedup");
   const today = "2026-12-25";
   assert.deepEqual(classify("明晚八点一起看电影", today), {
     intent: "plan",

@@ -1962,3 +1962,42 @@ main.exiting:not(.mini),
     rotate: 10deg;
   }
 }
+
+.daybook {
+  background: linear-gradient(155deg, #eae2ff, #fff5e6 70%, #ffead7);
+  padding: 16px 20px;
+  border-radius: 22px;
+  text-align: center;
+  margin: 10px 0 16px;
+  color: #382f53;
+}
+.daybook .row {
+  color: #7053aa;
+}
+.daybook img {
+  width: 164px;
+  display: block;
+  image-rendering: pixelated;
+  margin: 15px auto 8px;
+}
+.daybook h2 {
+  margin: 6px 0;
+  font-size: 21px;
+}
+.daybook p {
+  margin: 8px 0;
+  line-height: 1.65;
+}
+.daycounts {
+  display: flex;
+  justify-content: space-around;
+  padding: 9px 0;
+  border-radius: 16px;
+  background: #ffffffa6;
+  margin: 13px 0;
+}
+.daycounts strong {
+  display: block;
+  font-size: 22px;
+  color: #674ab2;
+}

@@ -21,7 +21,8 @@ const agentPreview = process.argv.includes("--agent-preview"),
 let demoPort;
 const cloudRoom =
   test && process.argv.includes("--public-test")
-    ? require("node:crypto").randomBytes(16).toString("hex")
+    ? process.env.GEBI_TEST_ROOM ||
+      require("node:crypto").randomBytes(16).toString("hex")
     : "";
 let booth;
 const { classifyApp, sensedState } = require("./activity.cjs");
@@ -286,6 +287,7 @@ ipcMain.handle("api", async ({ sender }, op, a, b) => {
       demo,
       demoPort,
       cloudRoom,
+      testDevice: test && cloudRoom ? process.env["GEBI_TEST_" + id] : null,
       armed: booth.armed,
       timing:
         (!test ||

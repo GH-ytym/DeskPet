@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ref, reactive, computed, watch, onMounted, nextTick } from "vue";
 import { classify, topics, diary } from "./companion.mjs";
+import { album } from "./album.mjs";
+import catsPhoto from "./visit.png";
 import { useDuet } from "./duet";
 import Cat from "./Cat.vue";
 import Cottage from "./Cottage.vue";
@@ -1014,7 +1016,31 @@ function visit(fromControl = false) {
   returnTime = away.value ? Date.now() + 15000 : 0;
   log(away.value ? "去隔壁串门" : "召回桌宠");
 }
+let awaiting;
+function finishAI(result = null) {
+  if (!awaiting) return;
+  clearTimeout(awaiting.timer);
+  const resolve = awaiting.resolve;
+  awaiting = null;
+  resolve(result);
+}
+function askAgent(input) {
+  if (!cloud.value) return null;
+  if (remoteAI.value && ws?.readyState === 1) {
+    if (awaiting) return null;
+    return new Promise<any>((resolve) => {
+      const req = uid();
+      awaiting = { req, resolve, timer: setTimeout(() => finishAI(), 8000) };
+      send({ type: "agent", req, input });
+    });
+  }
+  return hasKey.value
+    ? api("agent", JSON.stringify(input)).catch(() => null)
+    : null;
+}
 function clearPeer() {
+  finishAI();
+  remoteAI.value = false;
   autoVisit = false;
   returnTime = lastReceived = lastTouch = 0;
   online.value = false;
@@ -1073,9 +1099,22 @@ function connect() {
       guard(45000);
       const a = JSON.parse(e.data);
       if (a.type === "heartbeat") return;
+      if (a.type === "decision") {
+        if (remoteAI.value && awaiting && a.req === awaiting.req)
+          finishAI(a.result);
+        return;
+      }
       if (typeof a.connected === "boolean" && !a.type) {
         clearPeer();
         online.value = a.connected;
+        remoteAI.value = d.url === "wss://124.220.23.245/gebi" && a.ai === true;
+        if (
+          remoteAI.value &&
+          a.first === true &&
+          !d.pet.custom &&
+          d.pet.name === "橘子"
+        )
+          Object.assign(d.pet, { name: "栗子", coat: "#aaa2ed", wear: "铃铛" });
         status.value = a.connected
           ? "在线"
           : d.partner
@@ -1146,7 +1185,7 @@ function connect() {
         if (a.msg === "play") {
           if (
             paired.value &&
-            !leader.value &&
+            (!leader.value || (linked.value && a.manual === true)) &&
             playable.value &&
             !motion.value &&
             !grab &&
@@ -1186,6 +1225,10 @@ function connect() {
       if (!prev) {
         const it = {
           ...a,
+          createdAtLocal:
+            Number.isFinite(a.at) && a.at > 0 && a.at < Date.now() + 300000
+              ? a.at
+              : Date.now(),
           mine: false,
           at: Date.now(),
           shown: false,
@@ -1320,6 +1363,8 @@ function unpair() {
   resetRhythm();
   quick.value = "";
   nextTicket = 0;
+  d.cloud = false;
+  lastResult.value = lastChoice.value = "";
   d.partner = null;
   clearReply();
   d.items = [];
@@ -1608,6 +1653,7 @@ const quickWhen = computed({
     else when.value = value;
   },
 });
+const todayBook = computed(() => album(d.items, date.value, day, clock));
 const entries = computed(() => d.logs.filter((i) => day(i.at) === date.value));
 const shared = computed(() =>
   d.notes.filter((n) => !n.deleted && n.kind === "共同"),
@@ -1616,7 +1662,10 @@ const mins = computed(() =>
   Math.floor(entries.value.reduce((a, b) => a + b.ms, 0) / 60000),
 );
 const hasKey = ref(false),
-  cloud = computed(() => hasKey.value && d.cloud),
+  remoteAI = ref(false),
+  cloud = computed(() => (hasKey.value || remoteAI.value) && d.cloud),
+  lastChoice = ref(""),
+  lastResult = ref(""),
   inferred = ref<any>(null),
   thinking = ref(false);
 const labels = {
@@ -1665,10 +1714,11 @@ async function assist() {
     const rev = revision;
     thinking.value = true;
     try {
-      const answer = await api(
-        "agent",
-        JSON.stringify({ type: "intent", draft: body, day: day() }),
-      ).catch(() => null);
+      const answer = await askAgent({
+        type: "intent",
+        draft: body,
+        day: day(),
+      });
       if (rev === revision) inferred.value = answer || { intent: "error" };
     } finally {
       thinking.value = false;
@@ -1945,7 +1995,24 @@ watch(state, (s, old) => {
   justFinished = working(old) && idleState(s) && Date.now() >= breakCooldown;
   if (justFinished) nextScene = Date.now() + 12000;
 });
-async function agentTick(force = "", accelerated = false) {
+const scenesCN = {
+  free: "两人空闲",
+  solo: "独自休息",
+  match: "都有空",
+  break: "刚忙完",
+};
+const actsCN = {
+  quiet: "保持安静",
+  groom: "理毛",
+  stretch: "伸懒腰",
+  pounce: "追光",
+  lie: "趴下",
+  yarn: "玩毛线球",
+  highfive: "碰爪",
+  ticket: "举话题卡",
+  stars: "看星星",
+};
+async function agentTick(force = "", accelerated = false, manual = false) {
   if (
     (!force && (blocked || (!accelerated && Date.now() < nextScene))) ||
     pending ||
@@ -1957,7 +2024,9 @@ async function agentTick(force = "", accelerated = false) {
   const stamp = epoch,
     late = new Date().getHours() >= 22 || new Date().getHours() < 6;
   const sharedPlay =
-    paired.value && leader.value && (fast.value || Date.now() >= cool);
+    paired.value &&
+    (manual || leader.value) &&
+    (fast.value || Date.now() >= cool);
   const candidates =
     d.room && d.allow && !quick.value && Date.now() > nextTicket
       ? memories()
@@ -1994,20 +2063,20 @@ async function agentTick(force = "", accelerated = false) {
   nextScene = Date.now() + (100000 + Math.random() * 75000) * (1 + d.skips);
   pending = true;
   try {
+    let usedAI = false;
     if (cloud.value && !force) {
-      const answer = await api(
-        "agent",
-        JSON.stringify({
-          type: "scene",
-          event,
-          late,
-          choices,
-          topics: candidates.map((c) => c.tag),
-        }),
-      ).catch(() => null);
-      if (answer) {
+      const answer = await askAgent({
+        type: "scene",
+        event,
+        late,
+        choices,
+        last: lastChoice.value,
+        topics: candidates.map((c) => c.tag),
+      });
+      if (answer && choices.includes(answer.action)) {
         action = answer.action;
         index = answer.index;
+        usedAI = true;
       }
     }
     if (
@@ -2027,14 +2096,28 @@ async function agentTick(force = "", accelerated = false) {
     )
       return;
     if (joint.includes(action)) {
-      if (!paired.value || !leader.value || (!fast.value && Date.now() < cool))
+      if (
+        !paired.value ||
+        (!manual && !leader.value) ||
+        (!fast.value && Date.now() < cool)
+      )
         return;
-      send({ type: "act", msg: "play", action });
+      send({ type: "act", msg: "play", action, manual });
     }
     if (justFinished) breakCooldown = Date.now() + 5 * 60000;
     justFinished = false;
     round++;
     perform(action, action === "ticket" ? topic : null);
+    lastChoice.value = action;
+    lastResult.value =
+      (usedAI ? "DeepSeek" : "本地判断") +
+      " · " +
+      scenesCN[event] +
+      " → " +
+      actsCN[action];
+    if (manual) toast(lastResult.value);
+    if (usedAI && joint.includes(action))
+      memory("duetAI", "两只猫一起" + actsCN[action]);
   } finally {
     pending = false;
   }
@@ -2064,7 +2147,7 @@ watch(mayPresent, armDemo);
 async function demoTick() {
   if (!mayPresent.value || !demoDeadline || Date.now() < demoDeadline) return;
   demoDeadline = 0;
-  const visitTurn = completed++ % 2 === 0;
+  const visitTurn = completed++ % 2 === (cloud.value ? 1 : 0);
   if (
     visitTurn &&
     visitReady.value &&
@@ -2095,6 +2178,34 @@ async function exhibition(
         previous = null;
       }
     }
+    return;
+  }
+  if (action === "judge") {
+    if (!bare.value) {
+      size(true);
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    if (!cloud.value)
+      return toast(
+        remoteAI.value || hasKey.value
+          ? "请先开启 DeepSeek 情境判断"
+          : "当前房间未启用 DeepSeek",
+      );
+    if (pending || awaiting) return;
+    if (!playable.value || grab || motion.value || !paired.value)
+      return toast(
+        motion.value && lastResult.value ? lastResult.value : "双方空闲后再试",
+      );
+    demoDeadline = 0;
+    await agentTick("", true, true);
+    armDemo();
+    return;
+  }
+  if (action === "album") {
+    date.value = day();
+    show("回顾");
+    await nextTick();
+    await api("presentNest");
     return;
   }
   if (action === "nest") {
@@ -2226,6 +2337,7 @@ onMounted(async () => {
       room: r.cloudRoom || "a".repeat(32),
       share: true,
     });
+  if (r.testDevice) d.device = r.testDevice;
   addr.value = d.url;
   draft.value = d.room;
   ready.value = true;
@@ -2335,6 +2447,12 @@ onMounted(async () => {
       linked,
       mini,
       timing,
+      todayBook,
+      cloud,
+      remoteAI,
+      lastChoice,
+      lastResult,
+      askAgent,
       demoDeadline: () => demoDeadline,
       story,
       echo,
@@ -3432,6 +3550,30 @@ onMounted(async () => {
             今天
           </button>
         </div>
+        <div class="daybook">
+          <div class="row">
+            <b>双人回忆录</b><span>{{ date }}</span>
+          </div>
+          <img :src="catsPhoto" alt="两只猫依偎在一起" />
+          <h2>{{ todayBook.title }}</h2>
+          <p>{{ todayBook.line }}</p>
+          <div class="daycounts">
+            <span
+              ><strong>{{ todayBook.sent }}</strong
+              >我送出</span
+            ><span
+              ><strong>{{ todayBook.received }}</strong
+              >对方送来</span
+            ><span
+              ><strong>{{ todayBook.cats }}</strong
+              >猫咪互动</span
+            >
+          </div>
+          <p v-if="todayBook.top">最常出现的心意　{{ todayBook.top }}</p>
+          <p v-if="todayBook.lastCat">
+            {{ todayBook.catTime }}　{{ todayBook.lastCat }}
+          </p>
+        </div>
         <div class="stats">
           <div>
             <strong>{{ mins }}</strong>专注分钟
@@ -3538,16 +3680,20 @@ onMounted(async () => {
               ><input type="checkbox" v-model="d.lively" />空闲时自主活动</label
             >
           </p>
-          <p v-if="hasKey">
+          <p v-if="hasKey || remoteAI">
             <label
               ><input type="checkbox" v-model="d.cloud" />DeepSeek
               情境判断</label
             >
           </p>
           <p v-if="cloud">
-            共享动作候选和话题分类。点击「理解」才上传当前草稿。
+            发送情境、动作候选与话题类别。点「理解」才发送当前草稿。
           </p>
           <p v-else>本地判断</p>
+          <button v-if="cloud" @click="exhibition({ action: 'judge', timing })">
+            现在判断
+          </button>
+          <span v-if="cloud && lastResult">{{ lastResult }}</span>
           <button v-if="d.skips" @click="resetRhythm">恢复互动频率</button>
           <p>
             <label

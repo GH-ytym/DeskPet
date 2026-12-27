@@ -72,6 +72,76 @@ module.exports = async (a, b, app) => {
       if (process.argv.includes("--inspect-nest")) await sleepMs(45000);
       return app.exit(0);
     }
+    if (process.argv.includes("--live-ai")) {
+      const press = (w, i) => w.testMenu.getMenuItemById("key" + i).click();
+      for (const w of [a, b]) {
+        w.showInactive();
+        await wait(w, "c.remoteAI.value");
+        assert(!(await run(w, "return c.cloud.value")));
+        await run(w, "c.mode.value='浏览';c.d.visits=true;c.d.cloud=true");
+      }
+      const ready = async () => {
+        for (const w of [a, b])
+          await wait(
+            w,
+            "c.paired.value&&c.visitReady.value&&c.other.value.available&&c.playable.value",
+            150,
+          );
+      };
+      await ready();
+      await wait(
+        a,
+        "c.lastResult.value.startsWith('DeepSeek')||c.motion.value",
+        180,
+      );
+      console.log(
+        "Auto",
+        await run(a, "return c.lastResult.value"),
+        await run(b, "return c.lastResult.value"),
+      );
+      assert(
+        (
+          (await run(a, "return c.lastResult.value")) ||
+          (await run(b, "return c.lastResult.value"))
+        ).startsWith("DeepSeek"),
+      );
+      press(a, 8);
+      await wait(b, "c.paused.value");
+      await ready();
+      for (const w of [a, b]) {
+        await run(w, "c.lastResult.value=''");
+        press(w, 10);
+        await wait(w, "!!c.lastResult.value", 120);
+        const result = await run(w, "return c.lastResult.value");
+        console.log("F10", result);
+        assert(result.startsWith("DeepSeek"));
+        await ready();
+      }
+      press(a, 5);
+      await wait(b, "c.replyKind.value==='hug'");
+      press(a, 9);
+      await ready();
+      press(b, 6);
+      await wait(a, "c.todayBook.value.received===1");
+      await wait(b, "c.todayBook.value.sent===1");
+      press(b, 9);
+      await ready();
+      press(a, 11);
+      await wait(a, "!!document.querySelector('.daybook')");
+      await sleepMs(800);
+      console.log(await run(a, "return c.todayBook.value"));
+      assert(
+        await run(
+          a,
+          "return c.todayBook.value.sent===1&&c.todayBook.value.cats>=1",
+        ),
+      );
+      require("fs").writeFileSync(
+        "release/today-agent.png",
+        (await a.webContents.capturePage()).toPNG(),
+      );
+      return app.exit(0);
+    }
     if (process.argv.includes("--keys")) {
       const press = (i) => {
         console.log("key", a.testMenu.getMenuItemById("key" + i).label);

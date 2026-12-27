@@ -22,6 +22,7 @@ for (const name of [
   "main.cjs",
   "booth.cjs",
   "agent.cjs",
+  "relay-agent.cjs",
   "activity.cjs",
   "preload.cjs",
   "dist",
