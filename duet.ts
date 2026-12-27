@@ -64,7 +64,7 @@ export function useDuet(
     const name = names[next++ % names.length];
     story.value = name;
     const script = [...greet, ...scenes[name], ...part];
-    const start = performance.now();
+    const start = performance.now() - 890;
     let n = 0,
       saved = false;
     function stop() {

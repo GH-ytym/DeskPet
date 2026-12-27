@@ -106,6 +106,81 @@ module.exports = async (a, b, app) => {
       app.exit(0);
       return;
     }
+    if (process.argv.includes("--handoff")) {
+      for (const w of [a, b]) {
+        w.showInactive();
+        await run(w, "c.d.visits=true;c.mode.value='浏览'");
+      }
+      await wait(a, "c.other.value.available&&c.paired.value");
+      const owners = async (w) =>
+        run(
+          w,
+          "return Array.from(document.querySelectorAll('.lane>svg'),s=>s.dataset.owner)",
+        );
+      const inspect = async (label) => {
+        for (const [i, w] of [a, b].entries()) {
+          require("fs").writeFileSync(
+            require("path").join(
+              require("os").tmpdir(),
+              "cross-" + label + "-" + i + ".png",
+            ),
+            (await w.webContents.capturePage()).toPNG(),
+          );
+        }
+        console.log(label, (await owners(a)).length, (await owners(b)).length);
+      };
+      for (const w of [a, b])
+        await run(
+          w,
+          `
+        window.framesSeen=[];
+        function scan(){
+          const nodes=document.querySelectorAll('.lane>svg');
+          window.framesSeen.push([Date.now(),...Array.from(nodes,s=>s.dataset.owner)]);
+          requestAnimationFrame(scan)
+        }scan();`,
+        );
+      await run(a, "c.visit()");
+      await new Promise((r) => setTimeout(r, 520));
+      await inspect("out");
+      await wait(b, "c.beat.value[1]==='meet'");
+      await new Promise((r) => setTimeout(r, 260));
+      await inspect("together");
+      assert.equal((await owners(a)).length, 0);
+      assert.equal(new Set(await owners(b)).size, 2);
+      await run(a, "c.returnNow()");
+      await new Promise((r) => setTimeout(r, 520));
+      await inspect("back");
+      await wait(a, "c.playable.value && c.paired.value");
+      await inspect("done");
+      const id = await run(a, "return c.d.pet.id");
+      const seen = await run(
+        b,
+        "return window.framesSeen.filter(f=>f.includes(c.d.partner.id)).map(f=>f[0])",
+      );
+      assert(seen.length > 20);
+      const dup = await run(
+        a,
+        "return window.framesSeen.filter(f=> f.includes(c.d.pet.id)&&f[0]>=" +
+          seen[0] +
+          "&&f[0]<=" +
+          seen.at(-1) +
+          ").length",
+      );
+      assert.equal(dup, 0);
+      assert.deepEqual(await owners(a), [id]);
+      await run(a, "c.sendGesture('hug')");
+      await wait(b, "c.replyKind.value==='hug'");
+      assert(
+        await run(
+          b,
+          "return document.querySelectorAll('.pet svg.resident').length===1&&!document.querySelector('.gate svg,.guest')",
+        ),
+      );
+      console.log("PASS ownership on all sampled frames", seen.length);
+      app.exit(0);
+      return;
+    }
     if (process.argv.includes("--flight")) {
       for (const w of [a, b]) {
         w.showInactive();
@@ -135,12 +210,12 @@ module.exports = async (a, b, app) => {
               const x=new DOMMatrix(getComputedStyle(svg).transform).m41;
               window.samples.push([Math.round(t-start),Math.round(x*10)/10])
             }
-            if(t-start<2470) requestAnimationFrame(sample);
+            if(t-start<2850) requestAnimationFrame(sample);
           }
           requestAnimationFrame(sample)`,
           );
         await run(a, "c.visit()");
-        await new Promise((r) => setTimeout(r, 2540));
+        await new Promise((r) => setTimeout(r, 2920));
         if (!i) {
           assert.equal(
             await run(a, "return !!document.querySelector('.rightSide')"),
@@ -830,13 +905,15 @@ module.exports = async (a, b, app) => {
       };
       const still = await anchor(b);
       await run(a, "c.visit()");
+      await pause(685);
+      await shot(a, "dive");
+      assert(await run(b, "return !document.querySelector('.visitorLane')"));
       await wait(
         b,
         "document.querySelector('.guest')?.dataset.owner===c.d.partner.id",
       );
-      await pause(685);
-      await shot(a, "dive");
-      await pause(765);
+      assert(await run(a, "return !document.querySelector('.homeLane')"));
+      await pause(480);
       await shot(b, "emerge");
       assert(
         await run(
@@ -848,6 +925,8 @@ module.exports = async (a, b, app) => {
       assert.deepEqual(await anchor(b), still);
       await shot(b, "visit");
       await run(a, "c.returnNow()");
+      await pause(500);
+      assert(await run(a, "return !document.querySelector('.homeLane')"));
       await wait(b, "!c.guest.value&&!document.querySelector('.guest')");
       await wait(a, "!c.away.value&&document.querySelector('.resident')");
       await pause(1800);

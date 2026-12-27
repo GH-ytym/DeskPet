@@ -2,6 +2,7 @@
 import { computed, ref } from "vue";
 import Cat from "./Cat.vue";
 const p = defineProps([
+  "absent",
   "d",
   "peer",
   "state",
@@ -177,17 +178,23 @@ const who = computed(() => p.d.partner?.name || "等你来");
       <button class="frame" title="更换合照" @click="open('相框')">
         <img v-if="photo" :src="source(photo.file)" /><span v-else>＋</span>
       </button>
-      <button title="给我的猫换装" class="mineCat" @click="open('换装')">
+      <button
+        v-if="!absent"
+        title="给我的猫换装"
+        class="mineCat"
+        @click="open('换装')"
+      >
         <Cat v-bind="d.pet" :state="state" /><span>{{ d.pet.name }} ✎</span>
       </button>
       <button
         :title="'摸摸' + who"
-        v-if="d.partner"
+        v-if="d.partner && !absent"
         class="theirCat"
         @click="emit('touch')"
       >
         <Cat v-bind="d.partner" :state="remote" /><span>{{ who }}</span>
       </button>
+      <div class="visiting" v-else-if="absent">串门中</div>
       <button v-else class="join" @click="emit('navigate', '配对')">
         {{ d.room ? "邀请对方" : "配对" }}
       </button>
@@ -395,6 +402,12 @@ const who = computed(() => p.d.partner?.name || "等你来");
   vertical-align: middle;
   border-radius: 12px;
   max-width: 100%;
+}
+.visiting {
+  position: absolute;
+  inset: 54% 0 auto;
+  text-align: center;
+  color: #713a30;
 }
 .room .join {
   bottom: 20%;
