@@ -15,6 +15,10 @@ const path = require("path"),
   { spawn } = require("child_process");
 const { DatabaseSync } = require("node:sqlite");
 app.setName("RemoteLove");
+if (/^RemoteLove-Show\.exe$/i.test(path.basename(process.execPath)) &&
+    !process.argv.some(a => ["--verify","--demo","--home","--paired-show"].includes(a))) {
+  process.argv.push("--demo","--jury");
+}
 const agentPreview = process.argv.includes("--agent-preview"),
   preview = agentPreview || process.argv.includes("--portal-preview"),
   demo = preview || process.argv.includes("--demo"),
@@ -92,6 +96,8 @@ function setupMenu(w, id) {
     w.close();
   };
   const actions = [
+    { label: "自主互动", click: () => cmd("auto") },
+    { label: "双猫动作", click: () => cmd("together") },
     { label: "打开主页", click: () => cmd("home") },
     { label: "聊天", click: () => cmd("chat") },
     { label: "抚摸", click: () => cmd("petting") },
@@ -447,6 +453,10 @@ function open(id, i) {
       x +
       Math.max(0, preview ? width / 2 + 118 - i * 370 : width - 158 - i * 456),
     y: y + Math.max(0, preview ? height / 2 - 66 : height - 154),
+    ...(demo && !preview && !test ? {
+      x: x + Math.max(0,Math.round(width * (i ? 0.825 : 0.58))-66),
+      y: y + Math.max(0,height - 280)
+    } : {}),
     transparent: true,
     frame: false,
     resizable: false,
@@ -458,6 +468,11 @@ function open(id, i) {
       backgroundThrottling: false,
     },
   });
+  if (demo && !preview) {
+    const title = "RemoteLove · " + (i ? "橘子" : "栗子");
+    w.on("page-title-updated", (e) => e.preventDefault());
+    w.setTitle(title);
+  }
   if (!test) w.once("ready-to-show", () => w.showInactive());
   const key = w.webContents.id;
   profiles.set(key, { db, id, w, controls: setupMenu(w, id) });

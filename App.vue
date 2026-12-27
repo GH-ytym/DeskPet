@@ -446,6 +446,32 @@ function point(i) {
     animationDelay: i * 28 + "ms",
   };
 }
+const duoMenu = ref(false);
+watch(arc, (open) => { if (!open) duoMenu.value = false; });
+const duoChoices = [
+  ["visit","去串门"],["hug","送抱抱"],["cuddle","碰爪"],["yarn","玩毛线球"],
+  ["glow","追萤火虫"],["nap","依偎打盹"],["photo","送照片"],["album","回忆录"],
+];
+let choosing = false;
+async function playFromMenu(action) {
+  if (choosing) return;
+  choosing = true;
+  try {
+    if (!bare.value) {
+      size(true);
+      await new Promise((resolve) => setTimeout(resolve, 470));
+    }
+    if (action !== "album" && action !== "reset" && action !== "pause") {
+      for (let n=0; n<15 && online.value && !away.value &&
+        (!paired.value || !playable.value || motion.value); n++) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+    }
+    await exhibition({action, timing:timing.value});
+  } finally {
+    choosing = false;
+  }
+}
 function wheel() {
   if (arc.value || chat.value || popup.value) return size(true);
   notice.value = "";
@@ -836,6 +862,12 @@ window.onPetCommand((cmd) => {
   if (typeof cmd === "object") return exhibition(cmd);
   if (cmd === "suspended" || cmd === "resumed") {
     visible.value = cmd === "resumed";
+    return;
+  }
+  if (cmd === "auto") return playFromMenu("auto");
+  if (cmd === "together") {
+    if (!arc.value) wheel();
+    duoMenu.value = true;
     return;
   }
   if (cmd === "sleep") return rest();
@@ -1812,7 +1844,7 @@ const playable = computed(
     bare.value &&
     !roaming.value &&
     !over.value &&
-    !notice.value &&
+    (!notice.value || notice.value === lastResult.value) &&
     !replyKind.value &&
     !incoming.value.length &&
     motion.value !== "mail" &&
@@ -2180,12 +2212,13 @@ async function exhibition(
     }
     return;
   }
-  if (action === "judge") {
+  if (action === "visit" && away.value) { returnTime = 1; socialTick(); return; }
+  if (action === "judge" || action === "auto") {
     if (!bare.value) {
       size(true);
       await new Promise((r) => setTimeout(r, 500));
     }
-    if (!cloud.value)
+    if (action === "judge" && !cloud.value)
       return toast(
         remoteAI.value || hasKey.value
           ? "请先开启 DeepSeek 情境判断"
@@ -2616,6 +2649,13 @@ onMounted(async () => {
         </div></Transition
       >
       <div class="orbit" v-if="arc" @click.self="size(true)">
+        <div class="duo-list" v-if="duoMenu">
+          <button class="primary" @click="playFromMenu('auto')">让猫自己选</button>
+          <button v-for="[action,label] in duoChoices" :key="action" @click="playFromMenu(action)">{{action==='visit' && away ? '叫它回家' : label}}</button>
+          <button @click="playFromMenu('pause')">{{paused ? "继续自主" : "暂停自主"}}</button>
+          <button @click="playFromMenu('reset')">复位</button>
+        </div>
+        <template v-else>
         <button
           v-for="([k, label, path], i) in shortcuts"
           :key="k"
@@ -2629,6 +2669,10 @@ onMounted(async () => {
             { 主页: "猫窝", 递送: "递送", 陪伴: "互动", 备忘: "约定" }[k] || k
           }}
         </button>
+        <div class="duo-entry">
+          <button class="primary" @click="playFromMenu('auto')">自主互动</button>
+          <button @click="duoMenu=true">一起玩</button>
+        </div>
         <div class="moves">
           <button @click="trick('spin')">转圈</button
           ><button @click="trick('lie')">趴下</button
@@ -2636,6 +2680,7 @@ onMounted(async () => {
           ><button @click="rest">{{ sleeping ? "唤醒" : "休眠" }}</button
           ><button @click="stroll">{{ roaming ? "停下" : "漫游" }}</button>
         </div>
+        </template>
       </div>
       <div v-if="popup" class="sheet">
         <div class="row">

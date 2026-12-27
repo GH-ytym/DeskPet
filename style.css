@@ -2001,3 +2001,22 @@ main.exiting:not(.mini),
   font-size: 22px;
   color: #674ab2;
 }
+
+.orbit .duo-entry {
+  position:absolute; right:21px; top:80px;
+  display:grid; gap:5px;
+}
+.orbit .duo-list {
+  position:absolute; top:18px; left:6px; width:168px;
+  display:grid; gap:5px; grid-template-columns:1fr 1fr; padding:8px;
+  border-radius:18px; background:#faf9ff; box-shadow:0 4px 13px #392c5c33;
+}
+.orbit .duo-entry button, .orbit .duo-list button {
+  margin:0; height:33px; padding:0 6px; border-radius:12px; font-size:13px;
+  border:1px solid #e1d9f7;
+}
+.orbit .duo-entry button {
+  width:86px; border-radius:20px; box-shadow:0 2px 6px #34255a29;
+}
+.orbit .duo-list .primary {grid-column:1/-1}
+.orbit .duo-list button:hover,.orbit .duo-entry button:hover{background:#e8dfff;color:#513c92}
