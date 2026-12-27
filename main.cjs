@@ -302,6 +302,7 @@ ipcMain.handle("api", async ({ sender }, op, a, b) => {
       demo,
       demoPort,
       pairedShow,
+      showIdle: process.argv.includes("--booth-idle"),
       initialRoom:
         pairedShow && /^[a-f0-9]{32}$/.test(process.env.GEBI_PAIR_ROOM || "")
           ? process.env.GEBI_PAIR_ROOM

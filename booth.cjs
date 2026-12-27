@@ -4,7 +4,7 @@ const fs = require("node:fs"),
 const choices = { first: [5, 8, 15, 30, 0], gap: [15, 30, 60, 120] };
 function booth(app, profiles) {
   const file = path.join(app.getPath("userData"), "booth.json");
-  const timing = { first: 8, gap: 30 };
+  const timing = { first: 5, gap: 15 };
   try {
     const saved = JSON.parse(fs.readFileSync(file, "utf8"));
     for (const k of Object.keys(choices))

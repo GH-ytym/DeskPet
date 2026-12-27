@@ -72,6 +72,42 @@ module.exports = async (a, b, app) => {
       if (process.argv.includes("--inspect-nest")) await sleepMs(45000);
       return app.exit(0);
     }
+    if (process.argv.includes("--idle-pair")) {
+      const bothReady = async () => {
+        for (const w of [a,b]) await wait(w,
+          "c.linked.value&&c.paired.value&&c.playable.value&&c.visitReady.value&&c.other.value.available&&c.state.value==='浏览'&&c.other.value.state==='浏览'",150);
+      };
+      for (const w of [a,b]) {
+        w.showInactive();
+        await run(w, "c.mode.value='编程';c.d.share=false;c.d.allow=false;c.linked.value=false;c.toggleBooth()");
+      }
+      await bothReady();
+      console.log("PASS fixed idle from two busy profiles");
+      const lead = await run(a,"return c.d.pet.id<c.d.partner.id") ? a : b;
+      const peer = lead === a ? b : a;
+      await wait(peer,"c.guest.value && !!c.story.value",145);
+      console.log("PASS autonomous visit",await run(peer,"return c.story.value"));
+      await run(lead,"return c.playFromMenu('reset')");
+      await bothReady();
+      await run(peer,"c.show('配对')");
+      await wait(lead,"c.other.value.showBlock==='panel'&&!c.paired.value");
+      await run(lead,"return c.playFromMenu('auto')");
+      await wait(lead,"document.body.innerText.includes('对方请收起窗口')");
+      await run(peer,"c.size(true)");
+      await bothReady();
+      await run(peer,"return c.playFromMenu('auto')");
+      for (const w of [a,b]) await wait(w,"['highfive','yarn','stars'].includes(c.motion.value)");
+      console.log("PASS immediate retry after panel, both peers play");
+      await run(lead,"c.d.quiet=true");
+      await wait(peer,"!c.paired.value");
+      await run(lead,"c.d.quiet=false");
+      await bothReady();
+      await run(peer,"c.disconnect()");
+      await wait(lead,"!c.online.value");
+      await bothReady();
+      console.log("PASS quiet, reconnect and re-arm");
+      return app.exit(0);
+    }
     if (process.argv.includes("--live-ai")) {
       const press = (w, i) => w.testMenu.getMenuItemById("key" + i).click();
       for (const w of [a, b]) {

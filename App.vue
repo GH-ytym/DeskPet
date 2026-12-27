@@ -80,10 +80,14 @@ const modes = [
     "离开",
   ],
   needs = ["安静陪伴", "想抱抱", "想聊天", "一起玩", "想休息"];
+const linked = ref(false);
+// Keep the on-wire idle category understood by pre-update peers.
+const stageIdle = computed(() => linked.value || liveDemo.value);
+const liveDemo = ref(false);
 const sensorReady = ref(false),
   locked = ref(false);
 const state = computed(() =>
-    locked.value ? "离开" : mode.value === "自动" ? auto.value : mode.value,
+    locked.value ? "离开" : stageIdle.value ? "浏览" : mode.value === "自动" ? auto.value : mode.value,
   ),
   busy = computed(
     () => d.quiet || sleeping.value || ["专注", "离开"].includes(state.value),
@@ -742,8 +746,7 @@ function mutual() {
   memory("match", "刚好，你也在想我");
   animate("petting", 2200);
 }
-const paused = ref(false),
-  linked = ref(false);
+const paused = ref(false);
 let scene = "";
 let previous;
 function toggleBooth() {
@@ -756,7 +759,8 @@ function toggleBooth() {
       mode: mode.value,
     };
     Object.assign(d, { share: true, visits: true, allow: true, lively: true });
-    mode.value = "浏览";
+    roaming.value = false;
+    paused.value = false;
     size(true);
   }
   api("booth", !linked.value);
@@ -968,6 +972,7 @@ function signal() {
     pet: d.pet,
     visits: d.visits,
     companion: willing.value && playable.value,
+    showBlock: stageIdle.value && d.share ? stageBlock.value : undefined,
     available: visitReady.value,
     state: d.share ? (sleeping.value ? "离开" : state.value) : "未共享",
     need: d.share ? want.value : "",
@@ -1130,7 +1135,10 @@ function connect() {
       if (ws !== socket) return;
       guard(45000);
       const a = JSON.parse(e.data);
-      if (a.type === "heartbeat") return;
+      if (a.type === "heartbeat") {
+        if (online.value && stageIdle.value) signal();
+        return;
+      }
       if (a.type === "decision") {
         if (remoteAI.value && awaiting && a.req === awaiting.req)
           finishAI(a.result);
@@ -1797,6 +1805,8 @@ const canRoam = computed(
     !homeCross.value &&
     !visitorCross.value,
 );
+const blockingHint = computed(() => !!notice.value && !stageIdle.value);
+const waitingReply = computed(() => !!replyKind.value && (!stageIdle.value || !!motion.value));
 const visitReady = computed(
   () =>
     online.value &&
@@ -1809,10 +1819,10 @@ const visitReady = computed(
     !busy.value &&
     idleState(state.value) &&
     !roaming.value &&
-    !replyKind.value &&
+    !waitingReply.value &&
     !incoming.value.length &&
     !motion.value &&
-    !notice.value &&
+    !blockingHint.value &&
     !quickTools.value &&
     !parcel.value &&
     !carrying.value &&
@@ -1844,8 +1854,8 @@ const playable = computed(
     bare.value &&
     !roaming.value &&
     !over.value &&
-    (!notice.value || notice.value === lastResult.value) &&
-    !replyKind.value &&
+    (!blockingHint.value || notice.value === lastResult.value) &&
+    !waitingReply.value &&
     !incoming.value.length &&
     motion.value !== "mail" &&
     !parcel.value &&
@@ -1856,6 +1866,28 @@ const playable = computed(
     !visitorCross.value &&
     !quickTools.value,
 );
+const stageBlock = computed(() => {
+  if (!visible.value || locked.value || d.quiet || sleeping.value) return "rest";
+  if (!d.share || !d.allow || !d.lively) return "off";
+  if (!bare.value || quickTools.value) return "panel";
+  if (roaming.value) return "walk";
+  if (!idleState(state.value)) return "busy";
+  if (!playable.value || motion.value) return "action";
+  return "";
+});
+function explainWait() {
+  if (!online.value) return status.value;
+  const own = stageBlock.value;
+  const who = own ? "本机" : "对方";
+  const why = own || other.value.showBlock;
+  if (why === "panel") return who + "请收起窗口";
+  if (why === "rest") return who + "已暂停互动";
+  if (why === "walk") return who + "请停止漫游";
+  if (why === "action") return "等猫咪停下来";
+  if (why === "off" || other.value.state === "未共享") return who + "请开启双机演示";
+  if (!other.value.state) return "正在同步";
+  return who + "暂不可互动";
+}
 const {
   story,
   beat,
@@ -1877,9 +1909,9 @@ const {
         d.lively &&
         !motion.value &&
         !over.value &&
-        !notice.value &&
+        !blockingHint.value &&
         !quickTools.value &&
-        !replyKind.value &&
+        !waitingReply.value &&
         !incoming.value.length &&
         !roaming.value &&
         idleState(state.value) &&
@@ -1949,7 +1981,7 @@ watch([incoming, canReceive, motion, holding], () => {
     replyTimer = setTimeout(clearReply, 12000);
   }, 350);
 });
-watch([visitReady, playable], signal);
+watch([visitReady, playable, stageIdle, stageBlock], signal);
 let blocked = false,
   pending = false,
   breakCooldown = 0,
@@ -2024,7 +2056,7 @@ watch(
   },
 );
 watch(state, (s, old) => {
-  justFinished = working(old) && idleState(s) && Date.now() >= breakCooldown;
+  justFinished = !stageIdle.value && working(old) && idleState(s) && Date.now() >= breakCooldown;
   if (justFinished) nextScene = Date.now() + 12000;
 });
 const scenesCN = {
@@ -2063,7 +2095,7 @@ async function agentTick(force = "", accelerated = false, manual = false) {
     d.room && d.allow && !quick.value && Date.now() > nextTicket
       ? memories()
       : [];
-  const choices = [
+  const choices = stageIdle.value && sharedPlay ? joint : [
     "quiet",
     "stretch",
     "lie",
@@ -2227,7 +2259,7 @@ async function exhibition(
     if (pending || awaiting) return;
     if (!playable.value || grab || motion.value || !paired.value)
       return toast(
-        motion.value && lastResult.value ? lastResult.value : "双方空闲后再试",
+        explainWait(),
       );
     demoDeadline = 0;
     await agentTick("", true, true);
@@ -2324,7 +2356,7 @@ async function exhibition(
     lastDemoAction = Date.now();
     return sendGesture("hug");
   }
-  if (!paired.value || !playable.value) return toast("双方需空闲并允许互动");
+  if (!paired.value || !playable.value) return toast(explainWait());
   const duet = ["cuddle", "yarn", "glow", "nap"].includes(action);
   if (
     (duet || action === "visit") &&
@@ -2388,8 +2420,9 @@ onMounted(async () => {
   if (d.room) restoreConnection();
   else tab.value = "配对";
   linked.value = r.armed;
+  liveDemo.value = r.demo && !r.preview && !r.test;
   if (r.demo && !r.preview) mode.value = "浏览";
-  if (r.pairedShow && d.room) toggleBooth();
+  if ((r.pairedShow || r.showIdle) && d.room && !linked.value) toggleBooth();
   if ((r.home || r.pairedShow) && !d.room) show("配对");
   if (r.agentPreview) {
     d.notes.push({
@@ -2486,6 +2519,9 @@ onMounted(async () => {
     window.check = {
       paused,
       linked,
+      stageBlock,
+      playFromMenu,
+      toggleBooth,
       mini,
       timing,
       todayBook,
@@ -3329,7 +3365,7 @@ onMounted(async () => {
         <article>
           <div class="row">
             <b>状态</b
-            ><select v-model="mode">
+            ><span v-if="stageIdle && !locked">空闲</span><select v-else v-model="mode">
               <option v-for="x in modes">{{ x }}</option></select
             ><label><input type="checkbox" v-model="d.quiet" />免打扰</label>
           </div>
@@ -3712,7 +3748,7 @@ onMounted(async () => {
             ><button @click="hostLocal">本机开房</button>
           </details>
           <button v-if="!demo && d.room" @click="toggleBooth">
-            {{ linked ? "退出双机演示" : "双机演示 · 共享浏览状态并允许串门" }}
+            {{ linked ? "退出双机演示" : "双机演示 · 固定空闲并允许串门" }}
           </button>
           <b>桌宠动作</b
           ><label
