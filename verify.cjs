@@ -21,6 +21,57 @@ module.exports = async (a, b, app) => {
     );
     if (process.argv.includes("--public-test"))
       console.log("Testing", await run(a, "return c.d.url"));
+    const sleepMs = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    async function checkNest(w) {
+      await wait(w, "!c.mini.value&&c.tab.value==='主页'");
+      await sleepMs(480);
+      assert(w.isVisible() && !w.isMinimized(), "nest window is hidden");
+      assert(
+        await run(
+          w,
+          "return !c.mini.value && document.querySelector('main:not(.exiting)')!==null && document.body.innerText.includes('我们的猫窝')",
+        ),
+        "nest closed while opening",
+      );
+      const frame = await w.webContents.capturePage();
+      const { width, height } = frame.getSize();
+      const pixels = frame.toBitmap();
+      let opaque = 0;
+      for (let i = 3; i < pixels.length; i += 4) if (pixels[i] > 245) opaque++;
+      console.log(
+        "nest",
+        width,
+        height,
+        "opaque",
+        opaque / (pixels.length / 4),
+      );
+      assert(
+        width >= 350 && height >= 450 && opaque > (pixels.length / 4) * 0.94,
+      );
+    }
+    if (process.argv.includes("--nest")) {
+      const press = (i) => a.testMenu.getMenuItemById("key" + i).click();
+      a.showInactive();
+      b.showInactive();
+      press(7);
+      await checkNest(a);
+      press(9);
+      await sleepMs(95);
+      press(7);
+      await checkNest(a);
+      a.hide();
+      press(7);
+      await checkNest(a);
+      for (let i = 0; i < 4; i++) {
+        press(9);
+        await wait(a, "c.mini.value");
+        press(7);
+        await checkNest(a);
+      }
+      console.log("PASS nest recovery");
+      if (process.argv.includes("--inspect-nest")) await sleepMs(45000);
+      return app.exit(0);
+    }
     if (process.argv.includes("--keys")) {
       const press = (i) => {
         console.log("key", a.testMenu.getMenuItemById("key" + i).label);
@@ -75,7 +126,7 @@ module.exports = async (a, b, app) => {
       press(9);
       await ready();
       press(7);
-      await wait(a, "!c.mini.value&&c.tab.value==='主页'");
+      await checkNest(a);
       press(9);
       await ready();
       press(8);

@@ -245,6 +245,15 @@ ipcMain.handle("api", async ({ sender }, op, a, b) => {
       data: image.toString("base64"),
     };
   }
+  if (op === "presentNest") {
+    // Only requested by the local F7 / tray command. Ordinary pet events never steal focus.
+    if (w.isMinimized()) w.restore();
+    w.show();
+    w.moveTop();
+    w.focus();
+    w.webContents.invalidate();
+    return;
+  }
   if (op === "menu") controls.menu.popup({ window: w });
   if (op === "hide") controls.hide();
   if (op === "restore") controls.restore();
@@ -374,8 +383,10 @@ ipcMain.handle("api", async ({ sender }, op, a, b) => {
       width,
       height,
     };
-    if (Object.keys(target).some((k) => target[k] !== old[k]))
+    if (Object.keys(target).some((k) => target[k] !== old[k])) {
       w.setBounds(target);
+      if (a === "nest" || a === "full") w.webContents.invalidate();
+    }
     return !!w.rightSide;
   }
   if (op === "quit") w.close();

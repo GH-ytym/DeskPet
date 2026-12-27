@@ -1011,7 +1011,13 @@ main:not(.mini) {
 /* Keep the native bounds until the last frame of the exit. */
 main:not(.mini) {
   transform-origin: 90% 96%;
-  animation: appear 0.25s ease-out;
+  animation: revealPanel 0.22s ease-out;
+}
+@keyframes revealPanel {
+  from {
+    opacity: 0.85;
+    transform: translateY(6px) scale(0.97);
+  }
 }
 main.exiting {
   pointer-events: none;

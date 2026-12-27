@@ -114,7 +114,13 @@ let start = 0,
 const destination = ref(""),
   exiting = ref(false),
   receipt = ref("");
-let resizeTimer, receiptTimer;
+let resizeTimer, receiptTimer, cancelFold;
+function cancelExit() {
+  cancelFold?.();
+  cancelFold = undefined;
+  clearTimeout(resizeTimer);
+  exiting.value = false;
+}
 const bare = computed(
   () => mini.value && !arc.value && !chat.value && !popup.value,
 );
@@ -156,8 +162,7 @@ const company = computed(
     state.value !== "游戏",
 );
 function resize(mode, delay = 0) {
-  clearTimeout(resizeTimer);
-  exiting.value = false;
+  cancelExit();
   const apply = async () => {
     rightSide.value = !!(await api("size", mode, sideWidth.value));
   };
@@ -885,15 +890,16 @@ function size(v, keepNotice = false) {
       mini.value ? ".sheet, .quick, .orbit" : "main",
     );
     const token = (resizeTimer = setTimeout(finish, 420));
-    node?.addEventListener("animationend", function done(event) {
+    function done(event) {
       if (
         event.target !== node ||
         !["fold", "retract"].includes(event.animationName)
       )
         return;
-      node.removeEventListener("animationend", done);
       if (exiting.value && token === resizeTimer) finish();
-    });
+    }
+    node?.addEventListener("animationend", done);
+    cancelFold = () => node?.removeEventListener("animationend", done);
   } else finish();
 }
 watch([bare, over, sleeping, away], hideTools);
@@ -909,7 +915,7 @@ function show(x) {
   notice.value = "";
   const wasNest = tab.value === "主页";
   tab.value = x;
-  if (mini.value) size(false);
+  if (mini.value || exiting.value) size(false);
   else if (wasNest !== (x === "主页")) resize(x === "主页" ? "nest" : "full");
   if (x === "聊天") parcel.value = false;
   if (x === "聊天")
@@ -2091,7 +2097,12 @@ async function exhibition(
     }
     return;
   }
-  if (action === "nest") return show("主页");
+  if (action === "nest") {
+    show("主页");
+    await nextTick();
+    await api("presentNest");
+    return;
+  }
   if (action === "pause") {
     paused.value = !paused.value;
     api("pauseStatus", paused.value);

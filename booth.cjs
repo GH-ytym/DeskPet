@@ -41,7 +41,8 @@ function booth(app, profiles) {
   const { globalShortcut } = require("electron");
   let armed = false,
     failed = [],
-    last = 0;
+    last = 0,
+    lastAction = "";
   function enable(on) {
     globalShortcut.unregisterAll();
     armed = on;
@@ -51,7 +52,8 @@ function booth(app, profiles) {
         const key = "F" + (i + 1);
         const trigger = () => {
           const w = profiles.values().next().value?.w;
-          if (!w || Date.now() - last < 480) return;
+          if (!w || (action === lastAction && Date.now() - last < 480)) return;
+          lastAction = action;
           last = Date.now();
           dispatch(w, action);
         };
