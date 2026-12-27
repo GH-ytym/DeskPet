@@ -1,0 +1,26 @@
+[Unit]
+Description=Gebi two-person relay
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+DynamicUser=yes
+StateDirectory=gebi-relay
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/gebi-relay
+ExecStart=/opt/gebi-relay/node /opt/gebi-relay/relay.cjs
+Environment=HOST=172.18.0.1
+Environment=PORT=18788
+Environment=GEBI_ROOM_LIMIT=64
+Environment=GEBI_DB=/var/lib/gebi-relay/mail.db
+Restart=on-failure
+RestartSec=5
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true
+MemoryMax=256M
+CPUQuota=60%
+UMask=0077
+[Install]
+WantedBy=multi-user.target

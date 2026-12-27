@@ -10,6 +10,13 @@ const greet: Beat[] = [
   [3910, "smile", "smile"],
 ];
 const scenes: Record<string, Beat[]> = {
+  cuddle: [
+    [4380, "offer", "look"],
+    [4950, "meet", "meet", "spark"],
+    [5550, "smile", "lean"],
+    [6570, "lean", "lean", "heart"],
+    [7660, "smile", "smile"],
+  ],
   yarn: [
     [4330, "watch", "wind", "ballLeft"],
     [4820, "ready", "bat", "rollRight"],
@@ -49,6 +56,7 @@ const idle: Beat = [0, "", "", ""];
 export function useDuet(
   present: ComputedRef<boolean>,
   allowed: ComputedRef<boolean>,
+  requested: ComputedRef<string>,
   record: (scene: string) => void,
 ) {
   const beat = ref<Beat>(idle),
@@ -57,11 +65,13 @@ export function useDuet(
   let next = 0,
     timer: ReturnType<typeof setTimeout>,
     reaction: ReturnType<typeof setTimeout>;
-  const names = Object.keys(scenes);
+  const names = ["yarn", "glow", "nap"];
   // An interrupted visit stays interrupted until a new cat actually arrives.
   watch(present, (arrived, _, cleanup) => {
     if (!arrived || !allowed.value) return;
-    const name = names[next++ % names.length];
+    const name = Object.hasOwn(scenes, requested.value)
+      ? requested.value
+      : names[next++ % names.length];
     story.value = name;
     const script = [...greet, ...scenes[name], ...part];
     const start = performance.now() - 890;

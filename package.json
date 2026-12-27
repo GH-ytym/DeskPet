@@ -9,6 +9,7 @@
     "test": "node test.cjs && node agent-test.cjs",
     "verify": "electron . --verify",
     "walk": "electron . --verify --walk",
+    "installer": "npm run pack && node installer.cjs",
     "pack": "npm run build && node pack.cjs"
   },
   "dependencies": {

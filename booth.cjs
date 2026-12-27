@@ -11,7 +11,8 @@ function booth(app, profiles) {
       if (choices[k].includes(saved[k])) timing[k] = saved[k];
   } catch {}
   const dispatch = (w, action) => {
-    if (!w.isDestroyed()) w.webContents.send("pet-command", { action, timing });
+    if (!w.isDestroyed())
+      w.webContents.send("pet-command", { action, timing, armed });
   };
   const all = (action) => {
     for (const { w } of profiles.values()) dispatch(w, action);
@@ -26,6 +27,43 @@ function booth(app, profiles) {
     for (const { controls } of profiles.values()) controls.refreshTray();
     all("timing");
   }
+  const keys = [
+    ["cuddle", "串门碰爪"],
+    ["yarn", "一起玩球"],
+    ["glow", "追萤火虫"],
+    ["nap", "依偎打盹"],
+    ["hug", "送抱抱"],
+    ["photo", "送示例图"],
+    ["nest", "共同猫窝"],
+    ["pause", "暂停 / 继续自主展示"],
+    ["reset", "展示复位"],
+  ];
+  const { globalShortcut } = require("electron");
+  let armed = false,
+    failed = [],
+    last = 0;
+  function enable(on) {
+    globalShortcut.unregisterAll();
+    armed = on;
+    failed = [];
+    if (on)
+      keys.forEach(([action], i) => {
+        const key = "F" + (i + 1);
+        const trigger = () => {
+          const w = profiles.values().next().value?.w;
+          if (!w || Date.now() - last < 480) return;
+          last = Date.now();
+          dispatch(w, action);
+        };
+        if (!globalShortcut.register(key, trigger)) {
+          failed.push(key);
+          globalShortcut.register("Control+Alt+" + key, trigger);
+        }
+      });
+    for (const { controls } of profiles.values()) controls.refreshTray();
+    all("armed");
+  }
+  app.on("will-quit", () => globalShortcut.unregisterAll());
   function actions(w) {
     const submenu = (k) =>
       choices[k].map((value) => ({
@@ -36,6 +74,32 @@ function booth(app, profiles) {
         click: () => change(k, value),
       }));
     return [
+      {
+        id: "keys",
+        label:
+          "演示快捷键 F1–F9" +
+          (failed.length ? " · 被占用 " + failed.join(" ") : ""),
+        type: "checkbox",
+        checked: armed,
+        click: () => enable(!armed),
+      },
+      {
+        label: w.paused ? "快捷展示 · 已暂停" : "快捷展示",
+        submenu: keys.map(([id, label], i) => ({
+          id: "key" + (i + 1),
+          label:
+            (failed.includes("F" + (i + 1)) ? "Ctrl+Alt+" : "") +
+            "F" +
+            (i + 1) +
+            "   " +
+            (id === "pause"
+              ? w.paused
+                ? "继续自主展示"
+                : "暂停自主展示"
+              : label),
+          click: () => dispatch(w, id),
+        })),
+      },
       ...[
         ["visit", "串门"],
         ["hug", "抱抱"],
@@ -48,6 +112,13 @@ function booth(app, profiles) {
       { type: "separator" },
     ];
   }
-  return { timing, actions };
+  return {
+    timing,
+    actions,
+    enable,
+    get armed() {
+      return armed;
+    },
+  };
 }
 module.exports = booth;

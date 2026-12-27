@@ -74,6 +74,21 @@ async function close(w) {
   await close(b);
   s.close();
   await once(s, "close");
+  s = serve(0, "127.0.0.1", ":memory:", room);
+  await once(s, "listening");
+  const wrong = new WS(
+    "ws://127.0.0.1:" + s.address().port + "/" + "b".repeat(32),
+  );
+  assert.equal((await once(wrong, "close"))[0], 4001);
+  const host = await connect("1");
+  await expect(host, (m) => m.connected === false);
+  const guest = await connect("2");
+  await expect(guest, (m) => m.connected);
+  await close(host);
+  await close(guest);
+  s.close();
+  await once(s, "close");
+  console.log("PASS restricted local hosting");
   fs.unlinkSync(path.join(tmp, "test.db"));
   fs.rmdirSync(tmp);
   console.log(

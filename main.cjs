@@ -18,7 +18,11 @@ const agentPreview = process.argv.includes("--agent-preview"),
   preview = agentPreview || process.argv.includes("--portal-preview"),
   demo = preview || process.argv.includes("--demo"),
   test = process.argv.includes("--verify");
-let demoPort = 18788;
+let demoPort;
+const cloudRoom =
+  test && process.argv.includes("--public-test")
+    ? require("node:crypto").randomBytes(16).toString("hex")
+    : "";
 let booth;
 const { classifyApp, sensedState } = require("./activity.cjs");
 let sampled = false;
@@ -170,10 +174,77 @@ while(!$parent.HasExited){
       sampled = true;
     });
 }
+const interfaces = () =>
+  Object.entries(require("node:os").networkInterfaces()).flatMap(
+    ([name, addresses]) =>
+      addresses
+        .filter((a) => {
+          const [x, y] = a.address.split(".").map(Number);
+          return (
+            a.family === "IPv4" &&
+            !a.internal &&
+            (x === 10 ||
+              (x === 192 && y === 168) ||
+              (x === 172 && y >= 16 && y <= 31) ||
+              (x === 100 && y >= 64 && y <= 127))
+          );
+        })
+        .map((a) => ({ name, address: a.address })),
+  );
+let localServer;
+function stopLocal() {
+  if (!localServer) return;
+  for (const client of localServer.clients) client.terminate();
+  localServer.close();
+  localServer = null;
+}
 ipcMain.handle("api", async ({ sender }, op, a, b) => {
   const profile = profiles.get(sender.id);
   if (!profile) return;
   const { db, id, w, controls } = profile;
+  if (op === "pauseStatus") {
+    w.paused = !!a;
+    controls.refreshTray();
+    return;
+  }
+  if (op === "interfaces") return interfaces();
+  if (op === "stopLocal" && id === "home") return stopLocal();
+  if (op === "host" && id === "home") {
+    if (
+      !interfaces().some((i) => i.address === a) ||
+      typeof b !== "string" ||
+      !/^[0-9a-f]{32}$/.test(b)
+    )
+      return false;
+    if (localServer?.address()?.address === a && localServer.room === b)
+      return true;
+    stopLocal();
+    try {
+      const s = require("./server.cjs").serve(
+        8787,
+        a,
+        path.join(app.getPath("userData"), "local-room.db"),
+        b,
+      );
+      s.room = b;
+      localServer = s;
+      await require("node:events").once(s, "listening");
+      return true;
+    } catch {
+      stopLocal();
+      return false;
+    }
+  }
+  if (op === "booth" && typeof a === "boolean") return booth.enable(a);
+  if (op === "sample") {
+    const image = fs.readFileSync(path.join(__dirname, "visit.png"));
+    return {
+      name: "隔壁.png",
+      mime: "image/png",
+      size: image.length,
+      data: image.toString("base64"),
+    };
+  }
   if (op === "menu") controls.menu.popup({ window: w });
   if (op === "hide") controls.hide();
   if (op === "restore") controls.restore();
@@ -205,8 +276,13 @@ ipcMain.handle("api", async ({ sender }, op, a, b) => {
       id,
       demo,
       demoPort,
+      cloudRoom,
+      armed: booth.armed,
       timing:
-        (!test || process.argv.includes("--booth")) && !preview
+        (!test ||
+          process.argv.includes("--booth") ||
+          process.argv.includes("--keys")) &&
+        !preview
           ? booth.timing
           : null,
       preview,
@@ -376,16 +452,18 @@ app.whenReady().then(async () => {
     (test && process.argv.includes("--sensor"))
   )
     sense();
+  if ((demo && !preview) || (test && process.argv.includes("--keys")))
+    booth.enable(true);
   if (demo || test) {
     const srv = require("./server.cjs").serve(
-      test || preview ? 0 : demoPort,
+      0,
       "127.0.0.1",
       path.join(app.getPath("userData"), "demo-relay.db"),
     );
     srv.on("error", () =>
       dialog.showErrorBox("演示端口被占用", "请先退出已打开的演示。"),
     );
-    if (test || preview) {
+    {
       await require("node:events").once(srv, "listening");
       demoPort = srv.address().port;
     }
@@ -396,6 +474,7 @@ app.whenReady().then(async () => {
 });
 app.on("before-quit", () => {
   quitting = true;
+  stopLocal();
   worker?.kill();
 });
 app.on("window-all-closed", () => app.quit());

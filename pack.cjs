@@ -18,6 +18,7 @@ if (fs.existsSync(assets))
   }
 for (const name of [
   "package.json",
+  "visit.png",
   "main.cjs",
   "booth.cjs",
   "agent.cjs",

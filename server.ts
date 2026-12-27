@@ -4,8 +4,10 @@ function serve(
   port = 8787,
   host = "0.0.0.0",
   file = process.env.GEBI_DB || ":memory:",
+  onlyRoom = "",
 ) {
   const db = new DatabaseSync(file);
+  const limit = Number(process.env.GEBI_ROOM_LIMIT || 0);
   db.exec(`CREATE TABLE IF NOT EXISTS members(room TEXT,device TEXT,PRIMARY KEY(room,device));
  CREATE TABLE IF NOT EXISTS mailbox(room TEXT,sender TEXT,id TEXT,payload TEXT,expires INTEGER,PRIMARY KEY(room,sender,id));`);
   const sql = (q, ...args) => db.prepare(q).all(...args);
@@ -23,6 +25,7 @@ function serve(
       else {
         c.alive = false;
         c.ping();
+        emit(c, { type: "heartbeat" });
         c.pump?.();
       }
     }
@@ -37,12 +40,18 @@ function serve(
   };
   s.on("connection", (c, req) => {
     const key = req.url.slice(1);
-    if (!/^[a-f0-9]{32}$/.test(key)) return c.close(4001);
+    c.on("error", () => {});
+    if (s.clients.size > 100) return c.close(1013);
+    if ((onlyRoom && key !== onlyRoom) || !/^[a-f0-9]{32}$/.test(key))
+      return c.close(4001);
     let device = "",
       group;
     c.alive = true;
+    const hello = setTimeout(() => {
+      if (!device) c.terminate();
+    }, 10000);
+    c.on("close", () => clearTimeout(hello));
     c.on("pong", () => (c.alive = true));
-    c.on("error", () => {});
     const presence = () =>
       group.forEach((p) =>
         emit(p, {
@@ -64,7 +73,16 @@ function serve(
         c.send(row.payload);
       }
     }
+    let windowStart = Date.now(),
+      bytes = 0,
+      packets = 0;
     c.on("message", (buf) => {
+      if (Date.now() - windowStart > 10000) {
+        windowStart = Date.now();
+        bytes = packets = 0;
+      }
+      bytes += buf.length;
+      if (++packets > 600 || bytes > 32 * 1024 * 1024) return c.close(1013);
       let m;
       try {
         m = JSON.parse(buf);
@@ -72,10 +90,20 @@ function serve(
         return;
       }
       if (!device) {
-        if (m?.type !== "hello" || !/^[a-f0-9]{32}$/.test(m.device))
+        if (
+          m?.type !== "hello" ||
+          typeof m.device !== "string" ||
+          !/^[a-f0-9]{32}$/.test(m.device)
+        )
           return c.close(4001);
         group = rooms.get(key) || new Map();
         const members = sql("SELECT device FROM members WHERE room=?", key);
+        if (
+          !members.length &&
+          limit &&
+          sql("SELECT count(distinct room) as n FROM members")[0].n >= limit
+        )
+          return c.close(4003);
         if (
           group.has(m.device) ||
           (members.length >= 2 && !members.some((x) => x.device === m.device))
@@ -97,6 +125,8 @@ function serve(
         return;
       }
       const peer = partner();
+      if (m?.type !== "item" && buf.length > 65536) return c.close(1009);
+      if (peer?.bufferedAmount > 16 * 1024 * 1024) peer.terminate();
       if (m?.type === "state") {
         c.until = Number(m.until) || 0;
         delete m.until;
@@ -116,10 +146,14 @@ function serve(
           if (!r) {
             const stats = db
               .prepare(
-                "SELECT COUNT(*) AS n,coalesce(sum(length(payload)),0) AS bytes FROM mailbox WHERE room=? AND payload IS NOT NULL",
+                "SELECT COUNT(payload) AS n,COUNT(*) AS rows,coalesce(sum(length(payload)),0) AS bytes FROM mailbox WHERE room=?",
               )
               .get(key);
-            if (stats.n >= 256 || stats.bytes + buf.length > 64 * 1024 * 1024)
+            if (
+              stats.rows >= 20000 ||
+              stats.n >= 256 ||
+              stats.bytes + buf.length > (limit ? 16 : 64) * 1024 * 1024
+            )
               return emit(c, { type: "full" });
             run(
               "INSERT INTO mailbox VALUES(?,?,?,?,?)",
@@ -158,6 +192,6 @@ module.exports = { serve };
 if (require.main === module)
   serve(
     Number(process.env.PORT || 8787),
-    "0.0.0.0",
+    process.env.HOST || "0.0.0.0",
     process.env.GEBI_DB || "gebi.db",
   );

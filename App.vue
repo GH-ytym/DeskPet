@@ -23,7 +23,7 @@ const d = reactive<any>({
   pet: { id: uid(), name: "栗子", coat: "#aaa2ed", wear: "铃铛" },
   partner: null,
   visits: false,
-  url: "ws://127.0.0.1:8787",
+  url: "wss://124.220.23.245/gebi",
   room: "",
   share: false,
   quiet: false,
@@ -182,6 +182,10 @@ function log(msg, ms = 0) {
   d.logs.unshift({ msg, at: Date.now(), ms });
 }
 function save() {
+  if (previous) {
+    const { mode: discard, ...prefs } = previous;
+    return api("store", JSON.stringify({ ...d, ...prefs }));
+  }
   return api("store", JSON.stringify(d));
 }
 const arc = ref(false),
@@ -657,6 +661,7 @@ watch(
       entered = false;
       nextTick(completeDeparture);
     } else {
+      scene = "";
       returning.value = entered && online.value;
       entered = false;
       if (returning.value) returnTimer = setTimeout(backHome, 4200);
@@ -704,6 +709,25 @@ function mutual() {
   memory("match", "刚好，你也在想我");
   animate("petting", 2200);
 }
+const paused = ref(false),
+  linked = ref(false);
+let scene = "";
+let previous;
+function toggleBooth() {
+  if (!linked.value) {
+    previous = {
+      share: d.share,
+      visits: d.visits,
+      allow: d.allow,
+      lively: d.lively,
+      mode: mode.value,
+    };
+    Object.assign(d, { share: true, visits: true, allow: true, lively: true });
+    mode.value = "浏览";
+    size(true);
+  }
+  api("booth", !linked.value);
+}
 let autoVisit = false;
 function socialTick(present = false) {
   const t = Date.now();
@@ -721,6 +745,7 @@ function socialTick(present = false) {
     nextGrowth = t + 15 * 60000;
   }
   if (
+    paused.value ||
     (fast.value && !present) ||
     t < nextVisit ||
     !visitReady.value ||
@@ -918,6 +943,7 @@ function signal() {
       idleState(state.value) &&
       !busy.value,
     visitSign: visitSign.value,
+    scene: away.value ? scene : "",
     autoVisit: away.value && autoVisit,
   });
 }
@@ -994,7 +1020,9 @@ function clearPeer() {
   backHome();
   session = "";
 }
+let watchdog;
 function connect() {
+  clearTimeout(watchdog);
   clearTimeout(reconnect);
   if (ws) {
     ws.onclose = ws.onmessage = ws.onerror = ws.onopen = null;
@@ -1010,15 +1038,35 @@ function connect() {
     status.value = "地址不可用";
     return;
   }
+  const guard = (ms) => {
+    clearTimeout(watchdog);
+    watchdog = setTimeout(() => {
+      if (ws === socket) connect();
+    }, ms);
+  };
+  guard(12000);
   socket.onopen = () => send({ type: "hello", device: d.device });
   socket.onclose = (e) => {
+    if (ws !== socket) return;
+    clearTimeout(watchdog);
     clearPeer();
     status.value = e.code === 4002 ? "房间已满" : "断线重连中";
-    reconnect = setTimeout(connect, 4000);
+    if (e.code === 4003) {
+      status.value = "中转房间已满";
+      return;
+    }
+    if (e.code === 4001) {
+      status.value = "邀请码无效";
+      return;
+    }
+    reconnect = setTimeout(connect, e.code === 4002 ? 15000 : 4000);
   };
   socket.onmessage = async (e) => {
     try {
+      if (ws !== socket) return;
+      guard(45000);
       const a = JSON.parse(e.data);
+      if (a.type === "heartbeat") return;
       if (typeof a.connected === "boolean" && !a.type) {
         clearPeer();
         online.value = a.connected;
@@ -1076,6 +1124,18 @@ function connect() {
         return;
       }
       if (a.type === "act") {
+        if (a.msg === "showControl") {
+          if (!linked.value) return;
+          if (a.control === "reset")
+            exhibition({ action: "reset", timing: timing.value }, true);
+          if (a.control === "pause" && typeof a.paused === "boolean") {
+            paused.value = a.paused;
+            api("pauseStatus", paused.value);
+            epoch++;
+            armDemo();
+          }
+          return;
+        }
         if (a.msg === "ball") return catchBall();
         if (a.msg === "play") {
           if (
@@ -1179,30 +1239,73 @@ function connect() {
     }
   };
 }
+const adapters = ref<any[]>([]),
+  hostAddress = ref("");
+async function hostLocal() {
+  const ip = hostAddress.value;
+  if (!ip || d.room) return;
+  const room = fresh();
+  if (!(await api("host", ip, room)))
+    return toast("无法开房，请检查网卡和端口 8787");
+  if (d.room) {
+    api("stopLocal");
+    return;
+  }
+  addr.value = "ws://" + ip + ":8787";
+  d.hostIP = ip;
+  join(room);
+}
+async function restoreConnection() {
+  if (d.hostIP && !(await api("host", d.hostIP, d.room))) {
+    status.value = "开房地址不可用";
+    return;
+  }
+  connect();
+}
+function stopHost() {
+  if (d.hostIP) {
+    api("stopLocal");
+    d.hostIP = "";
+    addr.value = d.url = "wss://124.220.23.245/gebi";
+  }
+}
 function join(code) {
   let u;
   try {
-    u = new URL(addr.value.trim());
+    if (/^wss?:\/\//i.test(code)) {
+      const invite = new URL(code);
+      code = invite.pathname.split("/").pop();
+      invite.pathname = invite.pathname.slice(0, -code.length);
+      if (invite.username || invite.password || invite.search || invite.hash)
+        throw Error();
+      u = invite;
+      if (!confirm("加入 " + u.origin + u.pathname + " 的房间？")) return;
+      draft.value = code;
+    } else u = new URL(addr.value.trim());
   } catch {
     return toast("请检查服务地址");
   }
   if (
     !["ws:", "wss:"].includes(u.protocol) ||
-    u.pathname !== "/" ||
+    u.username ||
+    u.password ||
+    !/^\/(gebi\/?)?$/.test(u.pathname) ||
     u.search ||
     u.hash ||
     !/^[a-f0-9]{32}$/.test(code)
   )
     return toast("请检查服务地址和 32 位邀请码");
-  if (d.room && (d.room !== code || d.url !== u.origin))
+  const endpoint = u.origin + u.pathname.replace(/\/$/, "");
+  if (d.room && (d.room !== code || d.url !== endpoint))
     return toast("请先解除当前配对");
   if (!d.room && draft.value.trim() === code && !d.pet.custom)
     Object.assign(d.pet, { name: "橘子", coat: "#ffb477", wear: "围巾" });
-  d.url = u.origin;
+  addr.value = d.url = endpoint;
   draft.value = d.room = code;
   connect();
 }
 function unpair() {
+  if (linked.value && !demo.value) return toast("请先退出双机演示");
   if (!confirm("解除配对并清空本机的双人记录和待发项？个人备忘保留。")) return;
   if (ticket) {
     ticket = null;
@@ -1218,6 +1321,7 @@ function unpair() {
   want.value = "";
   d.notes = d.notes.filter((n) => n.kind === "自己");
   d.logs = [];
+  stopHost();
   draft.value = d.room = "";
   start = 0;
   connect();
@@ -1380,6 +1484,7 @@ function tick() {
     d.last = day();
     animate("stretch", 3200);
   }
+  if (paused.value) return;
   if (fast.value) demoTick();
   else agentTick();
 }
@@ -1693,15 +1798,18 @@ const {
         (!other.value.autoVisit || d.visits)
       ),
   ),
+  computed(() => other.value.scene || ""),
   (name) => {
     if (other.value.autoVisit)
       memory(
         "visit",
-        name === "nap"
-          ? "两只猫靠在一起打了个盹"
-          : name === "glow"
-            ? "两只猫一起追了萤火虫"
-            : "两只猫来回拍了一会儿毛线球",
+        name === "cuddle"
+          ? "两只猫碰了碰爪，贴在一起"
+          : name === "nap"
+            ? "两只猫靠在一起打了个盹"
+            : name === "glow"
+              ? "两只猫一起追了萤火虫"
+              : "两只猫来回拍了一会儿毛线球",
       );
   },
 );
@@ -1933,6 +2041,7 @@ let demoDeadline = 0,
 const fast = computed(() => timing.value.first > 0);
 const mayPresent = computed(
   () =>
+    !paused.value &&
     fast.value &&
     paired.value &&
     leader.value &&
@@ -1964,7 +2073,39 @@ async function demoTick() {
   }
   armDemo();
 }
-function exhibition({ action, timing: settings }) {
+async function exhibition(
+  { action, timing: settings, armed = false },
+  remote = false,
+) {
+  if (action === "armed") {
+    linked.value = armed;
+    if (!armed) {
+      paused.value = false;
+      api("pauseStatus", false);
+      if (previous) {
+        const { mode: old, ...prefs } = previous;
+        Object.assign(d, prefs);
+        mode.value = old;
+        previous = null;
+      }
+    }
+    return;
+  }
+  if (action === "nest") return show("主页");
+  if (action === "pause") {
+    paused.value = !paused.value;
+    api("pauseStatus", paused.value);
+    epoch++;
+    armDemo();
+    if (linked.value)
+      send({
+        type: "act",
+        msg: "showControl",
+        control: "pause",
+        paused: paused.value,
+      });
+    return;
+  }
   if (action === "unsaved") return toast("间隔只在本次有效");
   if (action === "timing" || action === "reset") {
     timing.value = settings;
@@ -1974,6 +2115,11 @@ function exhibition({ action, timing: settings }) {
       Date.now() + (paired.value ? (leader.value ? 45000 : 67000) : 90000);
     nextVisit = Date.now() + 90000;
     if (action === "reset") {
+      if (!remote && linked.value)
+        send({ type: "act", msg: "showControl", control: "reset" });
+      clearTimeout(carryTimer);
+      clearTimeout(parcelTimer);
+      carrying.value = parcel.value = false;
       lastDemoAction = 0;
       cancelGrab();
       clearReply();
@@ -1995,7 +2141,8 @@ function exhibition({ action, timing: settings }) {
   if (!visible.value) return;
   if (!bare.value) {
     size(true);
-    return toast("请再选择一次动作");
+    await new Promise((r) => setTimeout(r, 350));
+    if (!bare.value) return;
   }
   if (!online.value) return toast("对方未连接");
   if (busy.value || working(state.value) || state.value === "游戏")
@@ -2010,15 +2157,28 @@ function exhibition({ action, timing: settings }) {
     motion.value
   )
     return toast("等猫咪停下来");
+  if (action === "photo") {
+    lastDemoAction = Date.now();
+    const room = d.room;
+    const image = await api("sample");
+    if (room === d.room && online.value)
+      dispatchParcel({ file: image, body: "", when: "立即送" });
+    return;
+  }
   if (action === "hug") {
     lastDemoAction = Date.now();
     return sendGesture("hug");
   }
   if (!paired.value || !playable.value) return toast("双方需空闲并允许互动");
-  if (action === "visit" && (!visitReady.value || !other.value.available))
+  const duet = ["cuddle", "yarn", "glow", "nap"].includes(action);
+  if (
+    (duet || action === "visit") &&
+    (!visitReady.value || !other.value.available)
+  )
     return toast("双方需允许串门");
   lastDemoAction = Date.now();
-  if (action === "visit") {
+  if (duet || action === "visit") {
+    scene = duet ? action : "";
     visit();
     autoVisit = true;
   }
@@ -2051,16 +2211,22 @@ onMounted(async () => {
   if (demo.value)
     Object.assign(d, {
       name: r.id === "A" ? "小林" : "小周",
-      url: "ws://127.0.0.1:" + r.demoPort,
-      room: "a".repeat(32),
+      url: r.cloudRoom ? d.url : "ws://127.0.0.1:" + r.demoPort,
+      room: r.cloudRoom || "a".repeat(32),
       share: true,
     });
   addr.value = d.url;
   draft.value = d.room;
   ready.value = true;
-  if (d.room) connect();
+  if (!demo.value) {
+    adapters.value = await api("interfaces");
+    hostAddress.value = adapters.value[0]?.address || "";
+  }
+  if (d.room) restoreConnection();
   else tab.value = "配对";
-  if (r.home) show("主页");
+  linked.value = r.armed;
+  if (r.demo && !r.preview) mode.value = "浏览";
+  if (r.home && !d.room) show("配对");
   if (r.agentPreview) {
     d.notes.push({
       kind: "共同",
@@ -2154,6 +2320,9 @@ onMounted(async () => {
   }
   if (r.test)
     window.check = {
+      paused,
+      linked,
+      mini,
       timing,
       demoDeadline: () => demoDeadline,
       story,
@@ -2472,18 +2641,18 @@ onMounted(async () => {
           /><input
             v-model="draft"
             :readonly="!!d.room"
-            placeholder="邀请码"
+            placeholder="邀请链接或邀请码"
           /><template v-if="!d.room"
             ><button @click="join(fresh())">创建房间</button
             ><button @click="join(draft.trim())">加入</button></template
           ><template v-else
             ><button
               @click="
-                clip.writeText(d.room);
+                clip.writeText(d.url + '/' + d.room);
                 toast('已复制');
               "
             >
-              复制邀请码</button
+              复制邀请</button
             ><button @click="d.quiet = !d.quiet">
               {{ d.quiet ? "关闭免打扰" : "免打扰" }}
             </button></template
@@ -3293,7 +3462,11 @@ onMounted(async () => {
         <article>
           <b>服务器地址</b><input v-model="addr" :disabled="!!d.room" />
           <b>双人邀请码</b
-          ><input v-model="draft" :readonly="!!d.room" placeholder="邀请码" />
+          ><input
+            v-model="draft"
+            :readonly="!!d.room"
+            placeholder="邀请链接或邀请码"
+          />
           <template v-if="!d.room"
             ><button class="primary" @click="join(fresh())">创建房间</button
             ><button @click="join(draft.trim())">加入房间</button></template
@@ -3301,15 +3474,40 @@ onMounted(async () => {
           <template v-else
             ><button
               @click="
-                clip.writeText(d.room);
-                toast('已复制邀请码');
+                clip.writeText(d.url + '/' + d.room);
+                toast('已复制邀请');
               "
             >
-              复制邀请码</button
-            ><button v-if="!demo" @click="unpair">解除配对</button></template
+              复制邀请</button
+            ><button v-if="!demo && !online" @click="restoreConnection">
+              重连</button
+            ><button
+              v-if="!demo && !d.partner && !d.items.length"
+              @click="
+                stopHost();
+                d.room = draft = '';
+                connect();
+                status = '未配对';
+              "
+            >
+              取消连接</button
+            ><button v-else-if="!demo" @click="unpair">
+              解除配对
+            </button></template
           >
         </article>
         <article>
+          <details v-if="!demo && !d.room && adapters.length">
+            <summary>局域网备用</summary>
+            <select v-model="hostAddress">
+              <option v-for="a of adapters" :key="a.address" :value="a.address">
+                {{ a.name }} · {{ a.address }}
+              </option></select
+            ><button @click="hostLocal">本机开房</button>
+          </details>
+          <button v-if="!demo && d.room" @click="toggleBooth">
+            {{ linked ? "退出双机演示" : "双机演示 · 共享浏览状态并允许串门" }}
+          </button>
           <b>桌宠动作</b
           ><label
             ><input type="checkbox" v-model="d.visits" />允许自主串门</label

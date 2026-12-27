@@ -19,6 +19,74 @@ module.exports = async (a, b, app) => {
       a,
       "document.querySelectorAll('svg').length===1&&!document.body.innerText.trim()",
     );
+    if (process.argv.includes("--public-test"))
+      console.log("Testing", await run(a, "return c.d.url"));
+    if (process.argv.includes("--keys")) {
+      const press = (i) => {
+        console.log("key", a.testMenu.getMenuItemById("key" + i).label);
+        assert(
+          ["", "Control+Alt+"].some((p) =>
+            require("electron").globalShortcut.isRegistered(p + "F" + i),
+          ),
+        );
+        a.testMenu.getMenuItemById("key" + i).click();
+      };
+      for (const w of [a, b]) {
+        w.showInactive();
+        await run(w, "c.mode.value='浏览';c.d.visits=true");
+      }
+      const ready = async () => {
+        for (const w of [a, b])
+          await wait(
+            w,
+            "c.paired.value&&c.visitReady.value&&c.other.value.available&&c.playable.value",
+          );
+      };
+      await ready();
+      press(8);
+      await wait(b, "c.paused.value");
+      for (const [i, scene, prop] of [
+        [1, "cuddle", "heart"],
+        [2, "yarn", "rollRight"],
+        [3, "glow", "flyRight"],
+        [4, "nap", "dream"],
+      ]) {
+        press(i);
+        await wait(b, "c.guest.value&&c.story.value==='" + scene + "'");
+        assert(await run(a, "return !document.querySelector('.homeLane')"));
+        await wait(b, "c.beat.value[3]==='" + prop + "'");
+        console.log("PASS", i, scene, prop);
+        press(9);
+        await ready();
+      }
+      press(5);
+      await wait(b, "c.replyKind.value==='hug'");
+      console.log("PASS hug");
+      press(9);
+      await ready();
+      press(6);
+      await wait(
+        b,
+        "c.d.items.some(x=>x.file?.name==='隔壁.png'&&x.file.data.startsWith('iVBOR'))",
+      );
+      await wait(a, "c.d.items.some(x=>x.file&&x.ok)");
+      await wait(b, "c.guest.value");
+      console.log("PASS photo and ACK");
+      press(9);
+      await ready();
+      press(7);
+      await wait(a, "!c.mini.value&&c.tab.value==='主页'");
+      press(9);
+      await ready();
+      press(8);
+      await wait(b, "!c.paused.value");
+      console.log("PASS nest, reset, resume");
+      await run(b, "c.disconnect()");
+      await wait(a, "!c.online.value");
+      await ready();
+      console.log("PASS reconnect");
+      return app.exit(0);
+    }
     if (process.argv.includes("--booth")) {
       const pick = (w, id) => {
         const item = w.testMenu.getMenuItemById(id);
