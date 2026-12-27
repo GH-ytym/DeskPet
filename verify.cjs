@@ -1019,7 +1019,12 @@ module.exports = async (a, b, app) => {
       assert(await run(a, "return !document.querySelector('.homeLane')"));
       await wait(b, "!c.guest.value&&!document.querySelector('.guest')");
       await wait(a, "!c.away.value&&document.querySelector('.resident')");
-      await pause(1800);
+      // The incoming door closes before the transparent window shrinks.
+      await wait(
+        a,
+        "window.innerWidth===132&&!document.querySelector('.passage')",
+        27,
+      );
       assert.equal(a.getBounds().width, 132);
       assert.equal(b.getBounds().width, 132);
       await run(b, "c.d.quiet=true");
