@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, reactive, computed, watch, onMounted, nextTick } from "vue";
 import { classify, topics, diary } from "./companion.mjs";
+import { useDuet } from "./duet";
 import Cat from "./Cat.vue";
 import Cottage from "./Cottage.vue";
 const clip = navigator.clipboard;
@@ -674,7 +675,6 @@ function socialTick() {
   away.value = true;
   returnTime = t + 12000;
   nextVisit = t + 30 * 60000;
-  memory("visit", "两只猫一起坐了一会儿");
 }
 const petState = computed(() =>
   online.value && other.value.state && other.value.state !== "未共享"
@@ -841,6 +841,15 @@ function signal() {
     need: d.share ? want.value : "",
     until: busy.value || !visible.value || !d.allow ? 0 : until.value,
     away: away.value,
+    social:
+      away.value &&
+      d.share &&
+      d.allow &&
+      d.lively &&
+      idleState(state.value) &&
+      !busy.value,
+    visitSign: visitSign.value,
+    autoVisit: away.value && autoVisit,
   });
 }
 watch(
@@ -1574,6 +1583,69 @@ const playable = computed(
     !visitorCross.value &&
     !quickTools.value,
 );
+const {
+  story,
+  beat,
+  bounce,
+  join: joinDuet,
+} = useDuet(
+  computed(() => guest.value && !away.value),
+  computed(
+    () =>
+      !!(
+        other.value.social &&
+        company.value &&
+        !parcel.value &&
+        !carrying.value &&
+        bare.value &&
+        visible.value &&
+        d.share &&
+        d.allow &&
+        d.lively &&
+        !motion.value &&
+        !over.value &&
+        !notice.value &&
+        !quickTools.value &&
+        !replyKind.value &&
+        !incoming.value.length &&
+        !roaming.value &&
+        idleState(state.value) &&
+        (!other.value.autoVisit || d.visits)
+      ),
+  ),
+  (name) => {
+    if (other.value.autoVisit)
+      memory(
+        "visit",
+        name === "nap"
+          ? "两只猫靠在一起打了个盹"
+          : name === "glow"
+            ? "两只猫一起追了萤火虫"
+            : "两只猫来回拍了一会儿毛线球",
+      );
+  },
+);
+// A small live echo stays in the empty doorway. No message, history or offline replay.
+const visitSign = computed(() => {
+  const prop = beat.value[3] || "";
+  if (prop.startsWith("roll") || prop === "ballLeft") return "ball";
+  if (prop.startsWith("fly") || prop === "twinkle") return "light";
+  if (prop === "dream") return "nap";
+  if (prop === "heart" || prop === "spark") return "touch";
+  return "";
+});
+watch(visitSign, () => signal());
+const echo = computed(() =>
+  !busy.value &&
+  !working(state.value) &&
+  state.value !== "游戏" &&
+  d.lively &&
+  d.share &&
+  d.allow &&
+  ["ball", "light", "nap", "touch"].includes(other.value.visitSign)
+    ? other.value.visitSign
+    : "",
+);
 const joint = ["highfive", "yarn", "stars"];
 // Coalesce a mailbox replay before showing a single, optional response.
 watch([incoming, canReceive, motion, holding], () => {
@@ -1899,6 +1971,10 @@ onMounted(async () => {
   }
   if (r.test)
     window.check = {
+      story,
+      echo,
+      beat,
+      bounce,
       canRoam,
       readMail,
       visitReady,
@@ -2371,7 +2447,12 @@ onMounted(async () => {
         @lostpointercapture.self="cancelGrab"
         @contextmenu.prevent="api('menu')"
       >
-        <div class="friends" :style="pathStyle" :class="{ listening: portal }">
+        <div
+          class="friends"
+          :style="pathStyle"
+          :data-story="story"
+          :class="{ listening: portal, delighted: bounce }"
+        >
           <button
             v-if="replyKind && canReceive"
             class="reply-token"
@@ -2441,9 +2522,73 @@ onMounted(async () => {
               aria-label="召回"
               class="pawprint"
             >
-              🐾
+              <span :key="echo" :class="['echo', echo]" aria-hidden="true">{{
+                echo === "nap"
+                  ? "zZ"
+                  : echo === "light"
+                    ? "✦"
+                    : echo === "ball"
+                      ? "🧶"
+                      : echo === "touch"
+                        ? "✧"
+                        : "🐾"
+              }}</span>
             </button>
           </div>
+          <Transition name="glimmer">
+            <button
+              v-if="beat[3]"
+              :key="beat[3]"
+              class="duetProp"
+              :class="beat[3]"
+              aria-label="逗逗两只猫"
+              @pointerdown.stop
+              @click.stop="joinDuet"
+            >
+              <svg viewBox="0 0 24 24" shape-rendering="crispEdges">
+                <g
+                  v-if="
+                    beat[3].startsWith('roll') || beat[3].startsWith('ball')
+                  "
+                >
+                  <circle
+                    cx="12"
+                    cy="12"
+                    r="10"
+                    fill="#ec6381"
+                    stroke="#652c50"
+                    stroke-width="2"
+                  />
+                  <path
+                    fill="none"
+                    stroke="#ffcfaf"
+                    stroke-width="2"
+                    d="M3 15Q7 7 17 4M6 19Q8 12 21 8M10 21Q13 15 21 13M5 6L8 9"
+                  />
+                </g>
+                <path
+                  v-else-if="beat[3] === 'heart'"
+                  d="M3 4h7v3h4V4h7v3h2v6h-3v3h-3v3h-3v3h-4v-3H7v-3H4v-3H1V7h2Z"
+                  fill="#ff6287"
+                  stroke="#722643"
+                  stroke-width="1.4"
+                />
+                <path
+                  v-else-if="beat[3] === 'dream'"
+                  d="M3 13h7v2l-5 5h5v2H2v-2l5-5H3ZM12 1h10v3l-7 6h7v3H11v-3l7-6h-6Z"
+                  fill="#8169bb"
+                  stroke="#fff6ed"
+                />
+                <path
+                  v-else
+                  d="M10 1h4v6h3v3h6v4h-6v3h-3v6h-4v-6H7v-3H1v-4h6V7h3Z"
+                  fill="#fff392"
+                  stroke="#bc6037"
+                  stroke-width="1.3"
+                />
+              </svg>
+            </button>
+          </Transition>
           <div
             v-if="visitorCross"
             class="passage visitorDoor"
@@ -2454,7 +2599,9 @@ onMounted(async () => {
             <div v-if="!away" class="lane homeLane">
               <Cat
                 class="resident"
-                :watching="company"
+                :watching="company && !beat[1]"
+                :duet="beat[1]"
+                :inverted="rightSide"
                 :motion="motion"
                 :class="[
                   motion,
@@ -2478,6 +2625,7 @@ onMounted(async () => {
             <div v-if="company" class="lane visitorLane">
               <Cat
                 guest
+                :duet="beat[2]"
                 :data-owner="d.partner?.id"
                 :carry="parcel"
                 :state="petState"

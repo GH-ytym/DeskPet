@@ -1318,7 +1318,8 @@ main.exiting:not(.mini),
   margin: 0;
   padding: 0;
   font-size: 20px;
-  filter: brightness(3) grayscale(1);
+  color: #ffefc7;
+  filter: none;
 }
 @keyframes openPass {
   from {
@@ -1812,5 +1813,206 @@ main.exiting:not(.mini),
 @media (prefers-reduced-motion: reduce) {
   .pet .friends.listening .resident :is(.token, .letter, .paw) {
     animation: none !important;
+  }
+}
+
+/* The centre line between the two 126px-spaced lanes is x=2. */
+.friends .duetProp {
+  position: absolute;
+  z-index: 4;
+  left: -14px;
+  top: 8px;
+  width: 32px;
+  height: 32px;
+  padding: 3px;
+  margin: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  cursor: pointer;
+  animation: softSign 0.48s ease both;
+}
+.friends .duetProp svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 1px 1px #60466142);
+}
+.friends .duetProp.heart,
+.friends .duetProp.dream {
+  animation: liftSign 0.7s ease-out both;
+}
+.friends .duetProp.spark {
+  top: 51px;
+}
+.friends .duetProp.ballLeft,
+.friends .duetProp.rollRight,
+.friends .duetProp.rollLeft {
+  top: 90px;
+  translate: -23px 0;
+}
+.friends .duetProp.rollRight {
+  animation: rollToPaw 0.59s linear both;
+}
+.friends .duetProp.rollLeft {
+  animation: rollToPaw 0.59s linear reverse both;
+}
+.friends .duetProp.rollRight svg {
+  animation: spinBall 0.59s linear both;
+}
+.friends .duetProp.rollLeft svg {
+  animation: spinBall 0.59s linear reverse both;
+}
+.friends .duetProp.flyLeft {
+  translate: -20px 19px;
+}
+.friends .duetProp.flyRight {
+  animation: chase 0.76s ease-in-out both;
+}
+.friends .duetProp.flyBack {
+  animation: chase 0.76s ease-in-out reverse both;
+}
+.friends .duetProp.flyUp {
+  animation: floatUp 0.66s ease both;
+}
+.friends .duetProp[class*="fly"] svg {
+  filter: drop-shadow(0 0 2px #ffcf32bb);
+}
+.friends.delighted .lane {
+  animation: delighted 0.46s ease-out;
+}
+.friends.delighted .visitorLane {
+  animation-delay: 0.07s;
+}
+.glimmer-leave-active {
+  pointer-events: none;
+  transition: opacity 0.13s;
+}
+.glimmer-leave-to {
+  opacity: 0 !important;
+}
+.glimmer-leave-active:is(
+  .rollRight,
+  .rollLeft,
+  .ballLeft,
+  .flyRight,
+  .flyBack,
+  .flyLeft,
+  .flyUp
+) {
+  display: none;
+}
+@keyframes softSign {
+  from {
+    scale: 0.3;
+    opacity: 0;
+  }
+  60% {
+    scale: 1.13;
+  }
+  to {
+    scale: 1;
+    opacity: 1;
+  }
+}
+@keyframes liftSign {
+  from {
+    scale: 0.4;
+    translate: 0 21px;
+    opacity: 0;
+  }
+  55% {
+    scale: 1.1;
+    opacity: 1;
+  }
+  to {
+    translate: 0 0;
+    scale: 0.92;
+  }
+}
+@keyframes rollToPaw {
+  0% {
+    translate: -23px 0;
+  }
+  28% {
+    translate: -10px -10px;
+  }
+  62% {
+    translate: 6px 0;
+  }
+  80% {
+    translate: 14px -3px;
+  }
+  100% {
+    translate: 23px 0;
+  }
+}
+@keyframes spinBall {
+  to {
+    rotate: 230deg;
+  }
+}
+@keyframes chase {
+  0% {
+    translate: -20px 19px;
+  }
+  50% {
+    translate: 0 -5px;
+  }
+  100% {
+    translate: 20px 19px;
+  }
+}
+@keyframes floatUp {
+  from {
+    translate: -20px 19px;
+  }
+  to {
+    translate: 0 0;
+  }
+}
+@keyframes delighted {
+  0%,
+  100% {
+    translate: 0;
+  }
+  20% {
+    translate: 0 4px;
+  }
+  55% {
+    translate: 0 -7px;
+  }
+  80% {
+    translate: 0 2px;
+  }
+}
+
+.pawprint .echo {
+  display: inline-block;
+  filter: brightness(3) grayscale(1);
+}
+.pawprint .ball,
+.pawprint .light,
+.pawprint .nap,
+.pawprint .touch {
+  filter: none;
+  animation: portalEcho 0.55s ease-in-out infinite alternate;
+}
+.pawprint .nap {
+  font-size: 17px;
+  color: #d8bcff;
+  font-weight: 700;
+}
+.pawprint .touch {
+  color: #ffafa9;
+}
+@keyframes portalEcho {
+  from {
+    translate: 0 5px;
+    rotate: -13deg;
+  }
+  to {
+    translate: 0 -6px;
+    rotate: 10deg;
   }
 }

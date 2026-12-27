@@ -9,18 +9,24 @@ const p = defineProps({
   guest: Boolean,
   motion: String,
   watching: Boolean,
+  duet: String,
+  inverted: Boolean,
   mail: Boolean,
 });
+const cozy = computed(() =>
+  ["lean", "smile", "blink", "meet"].includes(p.duet),
+);
 const hug = computed(() => ["hug", "hugSent"].includes(p.motion));
 const joy = ref(false),
   happy = computed(() => joy.value || hug.value || p.motion === "petting"),
   work = computed(() => ["办公", "学习", "编程", "专注"].includes(p.state)),
-  sleep = computed(
-    () =>
-      !p.carry &&
-      !p.motion &&
-      !happy.value &&
-      ["发呆", "离开"].includes(p.state),
+  sleep = computed(() =>
+    p.duet
+      ? p.duet === "doze"
+      : !p.carry &&
+        !p.motion &&
+        !happy.value &&
+        ["发呆", "离开"].includes(p.state),
   );
 let timer;
 onBeforeUnmount(() => clearTimeout(timer));
@@ -221,7 +227,10 @@ const palette = computed(() => ({
     viewBox="0 0 32 31"
     shape-rendering="crispEdges"
     @click="!motion && pet()"
+    :data-pose="duet"
     :class="{
+      togetherPose: !!duet,
+      lookRight: guest || inverted,
       watching,
       lying: motion === 'lie',
       happy,
@@ -233,7 +242,7 @@ const palette = computed(() => ({
       waving: motion === 'wave',
       stretching: motion === 'stretch',
       delivering: motion === 'mail',
-      play: ['娱乐', '游戏'].includes(state),
+      play: !duet && ['娱乐', '游戏'].includes(state),
     }"
     xmlns="http://www.w3.org/2000/svg"
   >
@@ -357,7 +366,7 @@ const palette = computed(() => ({
         />
         <path :fill="palette.s" d="M17 5h2v2h-1v1h-1zM13 5h2v3h-1V7h-1z" />
         <g class="features">
-          <g v-if="!sleep && !happy && motion !== 'lie'" class="eyes">
+          <g v-if="!sleep && !happy && !cozy && motion !== 'lie'" class="eyes">
             <g v-for="x in [7, 20]" :transform="'translate(' + x + ' 12)'">
               <path d="M1 -1h3v1h1v4H4v1H1V4H0V0h1z" />
               <path fill="white" d="M1 0h2v2H1z" />
@@ -365,7 +374,7 @@ const palette = computed(() => ({
             </g>
           </g>
           <path
-            v-else-if="happy"
+            v-else-if="happy || cozy"
             d="M7 14h1v-1h3v1h1v1h-1v-1H8v1H7zM20 14h1v-1h3v1h1v1h-1v-1h-3v1h-1z"
           />
           <path v-else d="M7 14h5v1H7zM20 14h5v1h-5z" />
@@ -456,6 +465,21 @@ const palette = computed(() => ({
         </g>
       </Transition>
       <g v-for="x in [6, 20]" :transform="'translate(' + x + ' 24)'">
+        <g
+          v-if="duet && (x === 20) === (guest || inverted)"
+          transform="translate(3 2)"
+        >
+          <g class="forearm">
+            <rect x="-2.25" y="-1" width="4.5" height="1.13" fill="#332137" />
+            <rect
+              x="-1.35"
+              y="-1"
+              width="2.7"
+              height="1.13"
+              :fill="palette.c"
+            />
+          </g>
+        </g>
         <g class="paw" :class="{ right: x === 20 }">
           <path v-for="[k, d] in pixel.paw" :fill="palette[k]" :d="d" />
         </g>
@@ -467,7 +491,7 @@ const palette = computed(() => ({
         d="M13 2h2v1h2V2h2v3h-1v1h-1v1h-2V6h-1V5h-1z"
       />
       <path
-        v-else-if="sleep"
+        v-else-if="sleep && !duet"
         class="love"
         d="M24 2h5v2h-2v1h-1v1h3v1h-5V5h1V4h2V3h-3z"
       />
@@ -990,5 +1014,157 @@ svg {
   65% {
     transform: translateY(1px) rotate(7deg);
   }
+}
+
+/* Motion stays inside the anchored SVG. A right-edge window mirrors the wrapper. */
+.togetherPose {
+  --toward: -1;
+  --step: -1;
+  --near: 0px;
+  --height: 0px;
+  --incline: 5deg;
+  --gaze: 1.5px;
+  --arm: 0;
+  --elbow: 0deg;
+  --raise: 0px;
+  --extend: 0px;
+}
+.togetherPose.guest {
+  --step: 1;
+}
+.togetherPose.lookRight {
+  --toward: 1;
+}
+.togetherPose .body {
+  translate: calc(var(--step) * var(--near)) 0;
+  transition: translate 0.37s cubic-bezier(0.25, 0.72, 0.23, 1);
+}
+.togetherPose .head {
+  animation: none;
+  transform: translate(calc(var(--toward) * var(--near) * 0.24), var(--height))
+    rotate(calc(var(--toward) * var(--incline)));
+  transition: transform 0.31s ease-in-out;
+}
+.togetherPose .features {
+  translate: calc(var(--toward) * var(--gaze)) 0;
+  transition: translate 0.18s;
+}
+.togetherPose .paw {
+  animation: none;
+  transition: transform 0.24s ease-in-out;
+}
+.togetherPose.lookRight .paw.right,
+.togetherPose:not(.lookRight) .paw:not(.right) {
+  transform: translate(calc(var(--toward) * var(--extend)), var(--raise))
+    rotate(calc(var(--toward) * 20deg));
+}
+.togetherPose[data-pose="bow"] {
+  --height: 2.4px;
+  --incline: 8deg;
+}
+.togetherPose[data-pose="offer"] {
+  --near: 1.5px;
+  --extend: 3px;
+  --arm: 6;
+  --elbow: 35deg;
+  --raise: -5px;
+}
+.togetherPose[data-pose="meet"] {
+  --near: 2px;
+  --extend: 5px;
+  --arm: 8;
+  --elbow: 43deg;
+  --raise: -6px;
+  --incline: 1deg;
+}
+.togetherPose[data-pose="lean"] {
+  --near: 2.55px;
+  --height: 1.4px;
+  --incline: 6deg;
+  --gaze: 0.4px;
+}
+.togetherPose[data-pose="smile"] {
+  --near: 1px;
+  --incline: 2deg;
+  --gaze: 0.5px;
+}
+.togetherPose[data-pose="doze"] {
+  --near: 2.2px;
+  --incline: 3deg;
+  --gaze: 0px;
+}
+.togetherPose.sleep .head {
+  translate: 0 5px;
+  transition:
+    translate 0.42s,
+    transform 0.4s;
+  animation: breatheTogether 2.4s ease-in-out infinite alternate;
+}
+@keyframes breatheTogether {
+  from {
+    transform: translateY(-0.45px) rotate(calc(var(--toward) * 6deg));
+  }
+  to {
+    transform: translateY(0.25px) rotate(calc(var(--toward) * 8deg));
+  }
+}
+.forearm {
+  transform-origin: 0 0;
+  transform: rotate(calc(var(--toward) * var(--elbow))) scaleY(var(--arm));
+  transition: transform 0.24s ease-in-out;
+}
+.togetherPose.sleep .tail {
+  transform: rotate(8deg);
+}
+.togetherPose.sleep .paw {
+  translate: 0 0;
+}
+.togetherPose .head {
+  transition:
+    translate 0.42s,
+    transform 0.31s ease-in-out;
+}
+.togetherPose[data-pose="wind"] {
+  --raise: -3px;
+  --extend: -1px;
+  --height: 2px;
+}
+.togetherPose[data-pose="bat"] {
+  --arm: 4.7;
+  --elbow: 78deg;
+  --raise: -1px;
+  --extend: 4px;
+  --height: 1px;
+  --near: 1px;
+  --incline: 8deg;
+}
+.togetherPose[data-pose="catch"] {
+  --extend: 2px;
+  --height: 2px;
+  --near: 1px;
+}
+.togetherPose[data-pose="ready"],
+.togetherPose[data-pose="watch"] {
+  --height: 1px;
+  --gaze: 2px;
+  --incline: 9deg;
+}
+.togetherPose[data-pose="reach"] {
+  --extend: 5px;
+  --arm: 10.5;
+  --elbow: 32deg;
+  --raise: -9px;
+  --height: -1px;
+  --incline: -4deg;
+  --near: 1px;
+}
+.togetherPose[data-pose="high"] {
+  --height: -1px;
+  --gaze: 2px;
+  --incline: -6deg;
+}
+.togetherPose[data-pose="blink"] {
+  --height: 2px;
+  --incline: -3deg;
 }
 </style>

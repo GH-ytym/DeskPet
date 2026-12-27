@@ -19,6 +19,93 @@ module.exports = async (a, b, app) => {
       a,
       "document.querySelectorAll('svg').length===1&&!document.body.innerText.trim()",
     );
+    if (process.argv.includes("--duet")) {
+      const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+      for (const w of [a, b]) {
+        w.showInactive();
+        await run(w, "c.mode.value='浏览';c.d.visits=true");
+      }
+      for (const w of [a, b])
+        await wait(w, "c.paired.value&&c.other.value.available");
+      const lead = (await run(a, "return c.d.pet.id<c.d.partner.id")) ? a : b;
+      const peer = lead === a ? b : a;
+      const sample = async (label) => {
+        await sleep(285);
+        require("fs").writeFileSync(
+          require("path").join(
+            require("os").tmpdir(),
+            "duet-" + label + ".png",
+          ),
+          (await peer.webContents.capturePage()).toPNG(),
+        );
+      };
+      for (const [idx, name] of ["yarn", "glow", "nap"].entries()) {
+        await wait(lead, "c.playable.value&&c.other.value.available");
+        await run(lead, "c.forceTimers()");
+        await wait(peer, "c.story.value==='" + name + "'");
+        await wait(peer, "c.beat.value[1]==='meet'");
+        await sample(name + "-meet");
+        await wait(peer, "c.beat.value[0]>=5400");
+        await sample(name);
+        await wait(
+          lead,
+          "c.echo.value==='" +
+            { yarn: "ball", glow: "light", nap: "nap" }[name] +
+            "'",
+        );
+        require("fs").writeFileSync(
+          require("path").join(
+            require("os").tmpdir(),
+            "duet-" + name + "-door.png",
+          ),
+          (await lead.webContents.capturePage()).toPNG(),
+        );
+        if (!idx) {
+          const { x, y } = await run(
+            peer,
+            "const r=document.querySelector('.duetProp:not(.glimmer-leave-active)').getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)}",
+          );
+          for (const type of ["mouseDown", "mouseUp"])
+            peer.webContents.sendInputEvent({
+              type,
+              x,
+              y,
+              button: "left",
+              clickCount: 1,
+            });
+          await wait(peer, "c.bounce.value", 6);
+        }
+        await wait(peer, "c.beat.value[3]==='heart'");
+        await sample(name + "-close");
+        await wait(
+          lead,
+          "c.d.items.filter(i=>i.kind==='visit').length===" + (idx + 1),
+        );
+        await wait(peer, "!c.guest.value&&!c.story.value");
+        await wait(
+          peer,
+          "c.playable.value&&!document.querySelector('.duetProp')",
+        );
+        console.log("PASS duet", name);
+      }
+      await wait(lead, "c.playable.value&&c.other.value.available");
+      await run(lead, "c.forceTimers()");
+      await wait(peer, "c.beat.value[1]==='meet'");
+      await run(peer, "c.mode.value='编程'");
+      await wait(
+        peer,
+        "!c.guest.value&&!c.story.value&&!document.querySelector('.duetProp')",
+      );
+      await wait(lead, "!c.away.value");
+      assert(
+        await run(peer, "return c.d.items.length===3&&!c.replyKind.value"),
+      );
+      console.log(
+        "PASS work interrupt; three shared memories; zero proxy messages",
+      );
+      app.exit(0);
+      return;
+    }
     if (process.argv.includes("--flight")) {
       for (const w of [a, b]) {
         w.showInactive();
