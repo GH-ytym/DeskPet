@@ -14,10 +14,12 @@ const path = require("path"),
   fs = require("fs"),
   { spawn } = require("child_process");
 const { DatabaseSync } = require("node:sqlite");
+app.setName("RemoteLove");
 const agentPreview = process.argv.includes("--agent-preview"),
   preview = agentPreview || process.argv.includes("--portal-preview"),
   demo = preview || process.argv.includes("--demo"),
   test = process.argv.includes("--verify");
+const jury = demo && !preview && process.argv.includes("--jury");
 const pairedShow = !demo && !test && process.argv.includes("--paired-show");
 let demoPort;
 const cloudRoom =
@@ -33,6 +35,7 @@ let activity = "未知",
   worker;
 const profiles = new Map();
 function readDeepSeekKey() {
+  if (jury) return process.env.DEEPSEEK_API_KEY?.trim();
   if (demo || test) return;
   if (process.env.DEEPSEEK_API_KEY?.trim())
     return process.env.DEEPSEEK_API_KEY.trim();
@@ -46,6 +49,7 @@ function readDeepSeekKey() {
   }
 }
 const deepseekKey = readDeepSeekKey();
+const judge = jury && !deepseekKey ? require("./jury.cjs")(__dirname) : null;
 delete process.env.DEEPSEEK_API_KEY;
 let quitting = false;
 function setupMenu(w, id) {
@@ -99,7 +103,7 @@ function setupMenu(w, id) {
     { label: "退出", click: exit },
   ];
   tray.setToolTip(
-    "隔壁 · 摆摊" +
+    "RemoteLove · 摆摊" +
       (id === "home" ? "" : id === "A" ? " · 栗子 A" : " · 橘子 B"),
   );
   tray.on("click", restore);
@@ -123,7 +127,7 @@ function setupMenu(w, id) {
   w.once("closed", () => tray.destroy());
   return { menu, hide, restore, tray, refreshTray };
 }
-if (test || preview)
+if (test || preview || jury)
   app.setPath(
     "userData",
     fs.mkdtempSync(path.join(app.getPath("temp"), "gebi-")),
@@ -244,7 +248,7 @@ ipcMain.handle("api", async ({ sender }, op, a, b) => {
   if (op === "sample") {
     const image = fs.readFileSync(path.join(__dirname, "visit.png"));
     return {
-      name: "隔壁.png",
+      name: "RemoteLove.png",
       mime: "image/png",
       size: image.length,
       data: image.toString("base64"),
@@ -266,7 +270,7 @@ ipcMain.handle("api", async ({ sender }, op, a, b) => {
   if (op === "agent") {
     if (
       !w.isVisible() ||
-      !key ||
+      (!key && !judge) ||
       profile.pending ||
       Date.now() < (profile.nextRequest || 0)
     )
@@ -278,6 +282,7 @@ ipcMain.handle("api", async ({ sender }, op, a, b) => {
       if (!stored.cloud) return null;
       profile.pending = true;
       profile.nextRequest = Date.now() + 2000;
+      if (judge) return await judge(JSON.parse(a));
       return await require("./agent.cjs").decide(JSON.parse(a), key);
     } catch {
       return null;
@@ -307,7 +312,8 @@ ipcMain.handle("api", async ({ sender }, op, a, b) => {
           : null,
       preview,
       agentPreview,
-      hasKey: !!key,
+      jury,
+      hasKey: !!key || !!judge,
       test,
       home: process.argv.includes("--home"),
       json: db.prepare("select data from state where k=1").get()?.data,

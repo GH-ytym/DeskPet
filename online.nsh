@@ -24,5 +24,5 @@ Abort "解压失败，请检查空间或使用完整版"
 ClearErrors
 CopyFiles /SILENT "$INSTDIR\electron.exe" "$INSTDIR\NextDoor.exe"
 IfErrors 0 +2
-Abort "请先退出隔壁再重新安装"
+Abort "请先退出RemoteLove再重新安装"
 Delete "$INSTDIR\electron.exe"

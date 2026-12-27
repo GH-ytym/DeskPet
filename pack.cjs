@@ -20,6 +20,7 @@ for (const name of [
   "package.json",
   "visit.png",
   "main.cjs",
+  "jury.cjs",
   "booth.cjs",
   "agent.cjs",
   "relay-agent.cjs",

@@ -188,7 +188,7 @@ module.exports = async (a, b, app) => {
       press(6);
       await wait(
         b,
-        "c.d.items.some(x=>x.file?.name==='隔壁.png'&&x.file.data.startsWith('iVBOR'))",
+        "c.d.items.some(x=>x.file?.name==='RemoteLove.png'&&x.file.data.startsWith('iVBOR'))",
       );
       await wait(a, "c.d.items.some(x=>x.file&&x.ok)");
       await wait(b, "c.guest.value");

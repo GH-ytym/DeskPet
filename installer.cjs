@@ -23,7 +23,7 @@ dirs.push("resources/app");
 const script = [
   "Unicode true",
   "RequestExecutionLevel user",
-  'Name "隔壁 · 摆摊版"',
+  'Name "RemoteLove · 摆摊版"',
   'OutFile "Gebi-Show-Setup-x64.exe"',
   'InstallDir "$LOCALAPPDATA\\Programs\\GebiShow"',
   "SetCompressor zlib",
@@ -49,14 +49,14 @@ const script = [
   "IfSilent done",
   'SetOutPath "$INSTDIR"',
   'WriteUninstaller "$INSTDIR\\Uninstall.exe"',
-  'CreateShortcut "$DESKTOP\\隔壁双机.lnk" "$INSTDIR\\NextDoor.exe" "--home"',
-  'CreateShortcut "$SMPROGRAMS\\隔壁双机.lnk" "$INSTDIR\\NextDoor.exe" "--home"',
-  'CreateShortcut "$SMPROGRAMS\\隔壁单机演示.lnk" "$INSTDIR\\NextDoor.exe" "--demo"',
-  'WriteRegStr HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\GebiShow" "DisplayName" "隔壁 · 摆摊版"',
+  'CreateShortcut "$DESKTOP\\RemoteLove双机.lnk" "$INSTDIR\\NextDoor.exe" "--home"',
+  'CreateShortcut "$SMPROGRAMS\\RemoteLove双机.lnk" "$INSTDIR\\NextDoor.exe" "--home"',
+  'CreateShortcut "$SMPROGRAMS\\RemoteLove单机演示.lnk" "$INSTDIR\\NextDoor.exe" "--demo"',
+  'WriteRegStr HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\GebiShow" "DisplayName" "RemoteLove · 摆摊版"',
   'WriteRegStr HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\GebiShow" "UninstallString" \' "$INSTDIR\\Uninstall.exe" \'',
   ...(pair
     ? [
-        'CreateShortcut "$DESKTOP\\隔壁联调.lnk" "$INSTDIR\\NextDoor.exe" "--paired-show"',
+        'CreateShortcut "$DESKTOP\\RemoteLove联调.lnk" "$INSTDIR\\NextDoor.exe" "--paired-show"',
         'System::Call \'kernel32::SetEnvironmentVariable(t "GEBI_PAIR_ROOM",t "' +
           room +
           "\")i.r0'",
@@ -66,10 +66,10 @@ const script = [
   "done:",
   "SectionEnd",
   'Section "Uninstall"',
-  'Delete "$DESKTOP\\隔壁双机.lnk"',
-  'Delete "$SMPROGRAMS\\隔壁单机演示.lnk"',
-  'Delete "$SMPROGRAMS\\隔壁双机.lnk"',
-  'Delete "$DESKTOP\\隔壁联调.lnk"',
+  'Delete "$DESKTOP\\RemoteLove双机.lnk"',
+  'Delete "$SMPROGRAMS\\RemoteLove单机演示.lnk"',
+  'Delete "$SMPROGRAMS\\RemoteLove双机.lnk"',
+  'Delete "$DESKTOP\\RemoteLove联调.lnk"',
   'DeleteRegKey HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\GebiShow"',
   ...files.map((f) => 'Delete "$INSTDIR\\' + f + '"'),
   ...dirs

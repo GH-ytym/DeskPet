@@ -2321,6 +2321,7 @@ onMounted(async () => {
   hasKey.value = r.hasKey;
   demo.value = r.demo || r.test;
   if (r.json) Object.assign(d, JSON.parse(r.json));
+  if (r.jury && r.hasKey) d.cloud = true;
   if (r.pairedShow && !r.json && r.initialRoom) {
     d.room = r.initialRoom;
     d.name = "演示机";
