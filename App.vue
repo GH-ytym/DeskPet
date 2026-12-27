@@ -150,9 +150,10 @@ function hideTools() {
 const showHint = computed(() => bare.value && !!notice.value);
 const company = computed(
   () =>
+    guest.value &&
     !busy.value &&
-    (parcel.value ||
-      (guest.value && !working(state.value) && state.value !== "游戏")),
+    !working(state.value) &&
+    state.value !== "游戏",
 );
 function resize(mode, delay = 0) {
   clearTimeout(resizeTimer);
@@ -290,7 +291,7 @@ const canReceive = computed(
     !quickTools.value &&
     !notice.value &&
     !over.value &&
-    !away.value &&
+    !absent.value &&
     !company.value &&
     !visitorCross.value &&
     !homeCross.value &&
@@ -378,7 +379,7 @@ function land() {
     !grab.moved &&
     bare.value &&
     !sleeping.value &&
-    !away.value &&
+    !absent.value &&
     d.room &&
     !replyKind.value &&
     !["ticket", "yarn", "hug"].includes(motion.value);
@@ -482,6 +483,20 @@ function readAttachment(f: File) {
 function dispatchParcel(data) {
   sleeping.value = false;
   carrying.value = true;
+  if (
+    !absent.value &&
+    !company.value &&
+    !homeCross.value &&
+    !visitorCross.value &&
+    bare.value &&
+    online.value &&
+    !busy.value &&
+    idleState(state.value) &&
+    other.value.available
+  ) {
+    visit();
+    returnTime = Date.now() + 6200;
+  }
   clearTimeout(carryTimer);
   carryTimer = setTimeout(() => (carrying.value = false), 2950);
   queue(data);
@@ -542,7 +557,7 @@ const portal = computed(
     !company.value &&
     !homeCross.value &&
     !visitorCross.value &&
-    !away.value &&
+    !absent.value &&
     d.partner &&
     [
       "hug",
@@ -595,22 +610,72 @@ function crossing(flag, phase, leavesWhenTrue) {
       if (active) choosePath();
       const leaving = active === leavesWhenTrue;
       phase.value = leaving ? "depart" : "arrive";
-      timeout = setTimeout(() => (phase.value = ""), leaving ? 1360 : 2390);
+      timeout = setTimeout(() => (phase.value = ""), leaving ? 1360 : 1410);
     },
     { flush: "sync" },
   );
 }
-crossing(away, homeCross, true);
+// Only hand over a cat after its departing lane has been removed. Never infer
+// arrival from a matching delay on two independent window clocks.
+const returning = ref(false),
+  absent = computed(() => away.value || returning.value);
+let trip = "",
+  entered = false,
+  returnTimer,
+  departureTimer,
+  releaseTimer,
+  released = "";
+function completeDeparture() {
+  if (!away.value || entered) return;
+  if (document.querySelector(".homeLane")) {
+    departureTimer = setTimeout(completeDeparture, 40);
+    return;
+  }
+  entered = true;
+  signal();
+}
+function releaseVisitor(id: string) {
+  if (!id || guest.value) return;
+  if (document.querySelector(".visitorLane")) {
+    releaseTimer = setTimeout(() => releaseVisitor(id), 40);
+    return;
+  }
+  released = id;
+  signal();
+}
+function backHome() {
+  clearTimeout(returnTimer);
+  returning.value = false;
+  trip = "";
+}
+watch(
+  away,
+  (out) => {
+    clearTimeout(departureTimer);
+    if (out) {
+      trip = uid();
+      entered = false;
+      nextTick(completeDeparture);
+    } else {
+      returning.value = entered && online.value;
+      entered = false;
+      if (returning.value) returnTimer = setTimeout(backHome, 4200);
+      else backHome();
+    }
+  },
+  { flush: "sync" },
+);
+crossing(absent, homeCross, true);
 crossing(company, visitorCross, false);
 const sideWidth = computed(() =>
   company.value || visitorCross.value
     ? 324
-    : homeCross.value || portal.value || away.value
+    : homeCross.value || portal.value || absent.value
       ? 212
       : 132,
 );
 function enterGate() {
-  if (motion.value === "mail") openChat(true);
+  if (parcel.value || motion.value === "mail") openChat(true);
   else if (motion.value === "hug") sendGesture("hug");
   else if (motion.value === "yarn") passBall();
   else if (motion.value === "whisper") openChat(true);
@@ -842,7 +907,9 @@ function signal() {
     state: d.share ? (sleeping.value ? "离开" : state.value) : "未共享",
     need: d.share ? want.value : "",
     until: busy.value || !visible.value || !d.allow ? 0 : until.value,
-    away: away.value,
+    away: away.value && entered,
+    trip: entered ? trip : "",
+    released,
     social:
       away.value &&
       d.share &&
@@ -909,6 +976,7 @@ function visit(fromControl = false) {
     return;
   }
   if (!online.value) return toast("对方还没上线");
+  if (returning.value || (homeCross.value && !away.value)) return;
   autoVisit = false;
   away.value = !away.value;
   returnTime = away.value ? Date.now() + 15000 : 0;
@@ -920,6 +988,10 @@ function clearPeer() {
   online.value = false;
   other.value = {};
   away.value = guest.value = false;
+  clearTimeout(releaseTimer);
+  released = "";
+  entered = false;
+  backHome();
   session = "";
 }
 function connect() {
@@ -995,8 +1067,12 @@ function connect() {
         if (a.away && !guest.value) {
           log("隔壁来串门");
         }
+        const previousTrip = other.value.trip;
         guest.value = !!a.away;
         other.value = a;
+        if (returning.value && a.released === trip) backHome();
+        if (previousTrip && !a.away)
+          nextTick(() => releaseVisitor(previousTrip));
         return;
       }
       if (a.type === "act") {
@@ -1186,6 +1262,7 @@ function deliver() {
       if (visible.value && !busy.value && w !== "放在桌上") {
         if (i.file) {
           parcel.value = true;
+          if (!guest.value) animate("mail", 6500);
           clearTimeout(parcelTimer);
           parcelTimer = setTimeout(() => (parcel.value = false), 6500);
         } else animate("mail", 5000);
@@ -1296,7 +1373,7 @@ function tick() {
     d.last !== day() &&
     bare.value &&
     !motion.value &&
-    !away.value &&
+    !absent.value &&
     !guest.value &&
     state.value !== "游戏"
   ) {
@@ -1522,7 +1599,7 @@ const canRoam = computed(
     !busy.value &&
     !working(state.value) &&
     state.value !== "游戏" &&
-    !away.value &&
+    !absent.value &&
     !guest.value &&
     !homeCross.value &&
     !visitorCross.value,
@@ -1580,7 +1657,7 @@ const playable = computed(
     motion.value !== "mail" &&
     !parcel.value &&
     !carrying.value &&
-    !away.value &&
+    !absent.value &&
     !guest.value &&
     !homeCross.value &&
     !visitorCross.value &&
@@ -2608,17 +2685,14 @@ onMounted(async () => {
                       : '看隔壁'
               "
             >
-              <span class="breach"
-                ><Cat
-                  :coat="d.partner.coat"
-                  :wear="d.partner.wear"
-                  :state="petState"
-                  :motion="motion === 'hug' ? 'petting' : ''" /></span
-              ><span class="reach"><i></i></span>
+              <span v-if="parcel" class="deliveryIcon" aria-hidden="true"
+                >✉</span
+              >
+              <span class="reach"><i></i></span>
             </button>
           </Transition>
           <div
-            v-if="homeCross || away"
+            v-if="homeCross || absent"
             class="passage homeDoor"
             :class="homeCross"
             :key="'home' + homeCross"
@@ -2703,10 +2777,11 @@ onMounted(async () => {
             :class="visitorCross"
             :key="'guest' + visitorCross"
           ></div>
-          <Transition name="cross" :duration="{ enter: 2220, leave: 1170 }">
-            <div v-if="!away" class="lane homeLane">
+          <Transition name="cross" :duration="{ enter: 1330, leave: 1170 }">
+            <div v-if="!absent" class="lane homeLane">
               <Cat
                 class="resident"
+                :data-owner="resident.id"
                 :watching="company && !beat[1]"
                 :duet="beat[1]"
                 :inverted="rightSide"
@@ -2729,7 +2804,7 @@ onMounted(async () => {
                 :title="resident.name"
               /></div
           ></Transition>
-          <Transition name="cross" :duration="{ enter: 2220, leave: 1170 }">
+          <Transition name="cross" :duration="{ enter: 1330, leave: 1170 }">
             <div v-if="company" class="lane visitorLane">
               <Cat
                 guest
@@ -2782,6 +2857,7 @@ onMounted(async () => {
         ><button class="close" title="返回桌宠" @click="size(true)">×</button>
       </header>
       <Cottage
+        :absent="absent"
         v-if="tab === '主页'"
         :d="d"
         :online="online"
@@ -2864,17 +2940,17 @@ onMounted(async () => {
               <Cat
                 :carry="carrying"
                 :state="state"
-                v-if="!away"
+                v-if="!absent"
                 :coat="resident.coat"
                 :wear="resident.wear"
               />
               <h3 v-else>串门中</h3>
               {{ d.pet.name }} · {{ state }}
             </div>
-            <div v-if="d.partner">
+            <div v-if="d.partner && !absent">
               <Cat
                 :state="petState"
-                :guest="guest || parcel"
+                :guest="guest"
                 :carry="parcel"
                 :coat="d.partner.coat"
                 :wear="d.partner.wear"
