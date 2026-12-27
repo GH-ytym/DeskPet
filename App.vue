@@ -2321,6 +2321,12 @@ onMounted(async () => {
   hasKey.value = r.hasKey;
   demo.value = r.demo || r.test;
   if (r.json) Object.assign(d, JSON.parse(r.json));
+  if (r.pairedShow && !r.json && r.initialRoom) {
+    d.room = r.initialRoom;
+    d.name = "演示机";
+    Object.assign(d.pet, { name: "橘子", coat: "#ffb477", wear: "围巾" });
+    d.cloud = true;
+  }
   if (!r.json || !JSON.parse(r.json).pet) {
     if (r.id === "B") {
       d.pet.name = "橘子";
@@ -2349,7 +2355,8 @@ onMounted(async () => {
   else tab.value = "配对";
   linked.value = r.armed;
   if (r.demo && !r.preview) mode.value = "浏览";
-  if (r.home && !d.room) show("配对");
+  if (r.pairedShow && d.room) toggleBooth();
+  if ((r.home || r.pairedShow) && !d.room) show("配对");
   if (r.agentPreview) {
     d.notes.push({
       kind: "共同",

@@ -18,6 +18,7 @@ const agentPreview = process.argv.includes("--agent-preview"),
   preview = agentPreview || process.argv.includes("--portal-preview"),
   demo = preview || process.argv.includes("--demo"),
   test = process.argv.includes("--verify");
+const pairedShow = !demo && !test && process.argv.includes("--paired-show");
 let demoPort;
 const cloudRoom =
   test && process.argv.includes("--public-test")
@@ -128,7 +129,10 @@ if (test || preview)
     fs.mkdtempSync(path.join(app.getPath("temp"), "gebi-")),
   );
 else {
-  const folder = path.join(app.getPath("appData"), "Gebi-Show");
+  const folder = path.join(
+    app.getPath("appData"),
+    pairedShow ? "Gebi-Show-Pair" : "Gebi-Show",
+  );
   fs.mkdirSync(folder, { recursive: true });
   app.setPath("userData", folder);
 }
@@ -286,6 +290,11 @@ ipcMain.handle("api", async ({ sender }, op, a, b) => {
       id,
       demo,
       demoPort,
+      pairedShow,
+      initialRoom:
+        pairedShow && /^[a-f0-9]{32}$/.test(process.env.GEBI_PAIR_ROOM || "")
+          ? process.env.GEBI_PAIR_ROOM
+          : "",
       cloudRoom,
       testDevice: test && cloudRoom ? process.env["GEBI_TEST_" + id] : null,
       armed: booth.armed,

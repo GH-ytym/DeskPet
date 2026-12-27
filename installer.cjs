@@ -1,6 +1,9 @@
 const fs = require("fs"),
   path = require("path");
-const online=process.argv.includes("--online");
+const pair = process.argv.includes("--pair");
+const online = pair || process.argv.includes("--online");
+const room = process.env.GEBI_PAIR_ROOM;
+if (pair && !/^[0-9a-f]{32}$/.test(room || "")) throw Error("Missing room");
 const files = [],
   dirs = [];
 function collect(root, dir = "") {
@@ -28,23 +31,45 @@ const script = [
   "UninstPage uninstConfirm",
   "UninstPage instfiles",
   "Section",
-  ...(online?[fs.readFileSync("online.nsh","utf8")]:[]),
-  ...files.filter(f=>!online||f.startsWith("resources\\app\\")).flatMap((f) => [
-    'SetOutPath "$INSTDIR\\' + path.dirname(f) + '"',
-    'File "..\\release\\' + f + '"',
-  ]),
+  ...(pair
+    ? [
+        'IfFileExists "$INSTDIR\\NextDoor.exe" 0 download',
+        'IfFileExists "$INSTDIR\\resources\\app\\booth.cjs" runtimeReady download',
+        "download:",
+      ]
+    : []),
+  ...(online ? [fs.readFileSync("online.nsh", "utf8")] : []),
+  "runtimeReady:",
+  ...files
+    .filter((f) => !online || f.startsWith("resources\\app\\"))
+    .flatMap((f) => [
+      'SetOutPath "$INSTDIR\\' + path.dirname(f) + '"',
+      'File "..\\release\\' + f + '"',
+    ]),
   "IfSilent done",
   'SetOutPath "$INSTDIR"',
   'WriteUninstaller "$INSTDIR\\Uninstall.exe"',
   'CreateShortcut "$DESKTOP\\隔壁双机.lnk" "$INSTDIR\\NextDoor.exe" "--home"',
+  'CreateShortcut "$SMPROGRAMS\\隔壁双机.lnk" "$INSTDIR\\NextDoor.exe" "--home"',
   'CreateShortcut "$SMPROGRAMS\\隔壁单机演示.lnk" "$INSTDIR\\NextDoor.exe" "--demo"',
   'WriteRegStr HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\GebiShow" "DisplayName" "隔壁 · 摆摊版"',
   'WriteRegStr HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\GebiShow" "UninstallString" \' "$INSTDIR\\Uninstall.exe" \'',
+  ...(pair
+    ? [
+        'CreateShortcut "$DESKTOP\\隔壁联调.lnk" "$INSTDIR\\NextDoor.exe" "--paired-show"',
+        'System::Call \'kernel32::SetEnvironmentVariable(t "GEBI_PAIR_ROOM",t "' +
+          room +
+          "\")i.r0'",
+        "Exec '\"$INSTDIR\\NextDoor.exe\" --paired-show'",
+      ]
+    : []),
   "done:",
   "SectionEnd",
   'Section "Uninstall"',
   'Delete "$DESKTOP\\隔壁双机.lnk"',
   'Delete "$SMPROGRAMS\\隔壁单机演示.lnk"',
+  'Delete "$SMPROGRAMS\\隔壁双机.lnk"',
+  'Delete "$DESKTOP\\隔壁联调.lnk"',
   'DeleteRegKey HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\GebiShow"',
   ...files.map((f) => 'Delete "$INSTDIR\\' + f + '"'),
   ...dirs
@@ -54,8 +79,15 @@ const script = [
   'RMDir "$INSTDIR"',
   "SectionEnd",
 ];
-const output=online?"Gebi-Fast.exe":"Gebi-Show-Setup-x64.exe";
-fs.writeFileSync("dist/setup.nsi", script.join("\r\n").replace("Gebi-Show-Setup-x64.exe",output));
+const output = pair
+  ? "Gebi-Link.exe"
+  : online
+    ? "Gebi-Fast.exe"
+    : "Gebi-Show-Setup-x64.exe";
+fs.writeFileSync(
+  "dist/setup.nsi",
+  script.join("\r\n").replace("Gebi-Show-Setup-x64.exe", output),
+);
 require("child_process").execFileSync(
   process.env.MAKENSIS ||
     path.join(
@@ -65,7 +97,4 @@ require("child_process").execFileSync(
   ["/INPUTCHARSET", "UTF8", "dist/setup.nsi"],
   { stdio: "inherit" },
 );
-fs.copyFileSync(
-  "dist/"+output,
-  "release/"+output,
-);
+fs.copyFileSync("dist/" + output, "release/" + output);
