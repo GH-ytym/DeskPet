@@ -1,0 +1,98 @@
+parallel
+parallel-max = 6
+fail-early
+silent
+fail
+location
+proto = "=https"
+proto-redir = "=https"
+connect-timeout = 8
+max-time = 45
+retry = 1
+range = "0-17076128"
+output = "part0"
+url = "https://npmmirror.com/mirrors/electron/39.2.7/electron-v39.2.7-win32-x64.zip"
+next
+silent
+fail
+location
+proto = "=https"
+proto-redir = "=https"
+connect-timeout = 8
+max-time = 45
+retry = 1
+range = "17076129-34152257"
+output = "part1"
+url = "https://npmmirror.com/mirrors/electron/39.2.7/electron-v39.2.7-win32-x64.zip"
+next
+silent
+fail
+location
+proto = "=https"
+proto-redir = "=https"
+connect-timeout = 8
+max-time = 45
+retry = 1
+range = "34152258-51228386"
+output = "part2"
+url = "https://npmmirror.com/mirrors/electron/39.2.7/electron-v39.2.7-win32-x64.zip"
+next
+silent
+fail
+location
+proto = "=https"
+proto-redir = "=https"
+connect-timeout = 8
+max-time = 45
+retry = 1
+range = "51228387-68304515"
+output = "part3"
+url = "https://npmmirror.com/mirrors/electron/39.2.7/electron-v39.2.7-win32-x64.zip"
+next
+silent
+fail
+location
+proto = "=https"
+proto-redir = "=https"
+connect-timeout = 8
+max-time = 45
+retry = 1
+range = "68304516-85380644"
+output = "part4"
+url = "https://npmmirror.com/mirrors/electron/39.2.7/electron-v39.2.7-win32-x64.zip"
+next
+silent
+fail
+location
+proto = "=https"
+proto-redir = "=https"
+connect-timeout = 8
+max-time = 45
+retry = 1
+range = "85380645-102456773"
+output = "part5"
+url = "https://npmmirror.com/mirrors/electron/39.2.7/electron-v39.2.7-win32-x64.zip"
+next
+silent
+fail
+location
+proto = "=https"
+proto-redir = "=https"
+connect-timeout = 8
+max-time = 45
+retry = 1
+range = "102456774-119532902"
+output = "part6"
+url = "https://npmmirror.com/mirrors/electron/39.2.7/electron-v39.2.7-win32-x64.zip"
+next
+silent
+fail
+location
+proto = "=https"
+proto-redir = "=https"
+connect-timeout = 8
+max-time = 45
+retry = 1
+range = "119532903-136609028"
+output = "part7"
+url = "https://npmmirror.com/mirrors/electron/39.2.7/electron-v39.2.7-win32-x64.zip"

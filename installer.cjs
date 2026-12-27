@@ -1,5 +1,6 @@
 const fs = require("fs"),
   path = require("path");
+const online=process.argv.includes("--online");
 const files = [],
   dirs = [];
 function collect(root, dir = "") {
@@ -27,7 +28,8 @@ const script = [
   "UninstPage uninstConfirm",
   "UninstPage instfiles",
   "Section",
-  ...files.flatMap((f) => [
+  ...(online?[fs.readFileSync("online.nsh","utf8")]:[]),
+  ...files.filter(f=>!online||f.startsWith("resources\\app\\")).flatMap((f) => [
     'SetOutPath "$INSTDIR\\' + path.dirname(f) + '"',
     'File "..\\release\\' + f + '"',
   ]),
@@ -52,7 +54,8 @@ const script = [
   'RMDir "$INSTDIR"',
   "SectionEnd",
 ];
-fs.writeFileSync("dist/setup.nsi", script.join("\r\n"));
+const output=online?"Gebi-Fast.exe":"Gebi-Show-Setup-x64.exe";
+fs.writeFileSync("dist/setup.nsi", script.join("\r\n").replace("Gebi-Show-Setup-x64.exe",output));
 require("child_process").execFileSync(
   process.env.MAKENSIS ||
     path.join(
@@ -63,6 +66,6 @@ require("child_process").execFileSync(
   { stdio: "inherit" },
 );
 fs.copyFileSync(
-  "dist/Gebi-Show-Setup-x64.exe",
-  "release/Gebi-Show-Setup-x64.exe",
+  "dist/"+output,
+  "release/"+output,
 );
